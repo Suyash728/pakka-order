@@ -1,105 +1,519 @@
 openapi: 3.1.0
 info:
-  title: hackathon-starter
-  version: 0.1.0
-  description: Frozen contract. Every response is the envelope {success, data, error}.
+  title: Pakka Order API
+  version: 1.0.0
+  description: >
+    Contract between the Pakka Order backend (FastAPI) and frontend (Next.js).
+    Frozen at Sat 28 Nov 01:00 IST. Human-only edits. Every response uses the Envelope.
+    Mock with: npx @stoplight/prism-cli mock openapi.yaml -p 4010
 servers:
-  - url: http://localhost:8787
+  - url: http://localhost:8001
+    description: Local backend
+  - url: http://localhost:4010
+    description: Prism mock
+security: []  # public demo API; no end-user auth in MVP (see SECURITY.md)
+tags:
+  - name: demo
+  - name: orders
+  - name: returns
+  - name: seller
+  - name: system
+
+paths:
+  /health:
+    get:
+      tags: [system]
+      operationId: health
+      summary: Liveness and available model tiers
+      responses:
+        "200":
+          description: Service health
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Health" }
+
+  /api/demo/load:
+    post:
+      tags: [demo]
+      operationId: loadDemo
+      summary: Reset and load a seeded sample case (R1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemoLoadRequest" }
+      responses:
+        "200":
+          description: Seed loaded
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/DemoLoadResult" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/orders:
+    get:
+      tags: [orders]
+      operationId: listOrders
+      summary: List seeded orders (paginated)
+      parameters:
+        - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/OrderState" } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Page of orders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/OrderPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/orders/{order_id}/score:
+    post:
+      tags: [orders]
+      operationId: scoreOrder
+      summary: Gate 1 — score a COD order with reasons (R2)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      responses:
+        "200":
+          description: Risk result
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RiskResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/ModelsDown" }
+
+  /api/orders/{order_id}/nudge:
+    post:
+      tags: [orders]
+      operationId: nudgeOrder
+      summary: Gate 1 — Hinglish confirmation + prepaid offer (R3)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      responses:
+        "200":
+          description: Nudge sent to buyer pane
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Nudge" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+
+  /api/orders/{order_id}/pay:
+    post:
+      tags: [orders]
+      operationId: mockPay
+      summary: Gate 1 — mock UPI payment converts COD to prepaid (R3)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      responses:
+        "200":
+          description: Converted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StateChange" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+
+  /api/orders/{order_id}/override:
+    post:
+      tags: [seller]
+      operationId: overrideOrder
+      summary: Seller one-tap override (R9, human approval)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OverrideRequest" }
+      responses:
+        "200":
+          description: Override applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StateChange" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/orders/{order_id}/events:
+    get:
+      tags: [orders]
+      operationId: listEvents
+      summary: Trace events for one order (Realtime fallback, R10)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      responses:
+        "200":
+          description: Ordered trace events
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/TraceEvent" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/returns/{order_id}/challenge:
+    post:
+      tags: [returns]
+      operationId: issueChallenge
+      summary: Gate 2 — return request issues a fresh live challenge (R4)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReturnRequest" }
+      responses:
+        "200":
+          description: Challenge issued
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Challenge" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+
+  /api/returns/{order_id}/evidence:
+    post:
+      tags: [returns]
+      operationId: submitEvidence
+      summary: Gate 2 — upload 2 photos, get verdict + decision (R5–R8)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [nonce, whole, tag]
+              properties:
+                nonce: { type: string, minLength: 8, maxLength: 64 }
+                whole: { type: string, format: binary, description: "Whole item, jpg/png/webp, ≤ 5 MB" }
+                tag: { type: string, format: binary, description: "Tag close-up with the gesture, ≤ 5 MB" }
+      responses:
+        "200":
+          description: Decision
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ReturnDecision" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+        "410": { $ref: "#/components/responses/ChallengeExpired" }
+        "413": { $ref: "#/components/responses/FileTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedType" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/ModelsDown" }
+
+  /api/brief:
+    get:
+      tags: [seller]
+      operationId: sellerBrief
+      summary: Hinglish seller brief + totals (R9)
+      responses:
+        "200":
+          description: Brief
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Brief" }
+
+  /api/ledger:
+    get:
+      tags: [seller]
+      operationId: ledger
+      summary: ₹ protected so far (R8)
+      responses:
+        "200":
+          description: Ledger totals
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Ledger" }
+
 components:
+  parameters:
+    OrderId:
+      name: order_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^PO-[0-9]{4}$", examples: ["PO-0402"] }
+
+  responses:
+    ValidationError: { description: Invalid input (VALIDATION_ERROR), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+    NotFound: { description: Order not found (ORDER_NOT_FOUND), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+    InvalidState: { description: Action not allowed in current state (INVALID_STATE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+    ChallengeExpired: { description: Challenge expired or nonce mismatch (CHALLENGE_EXPIRED), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+    FileTooLarge: { description: Upload over 5 MB (FILE_TOO_LARGE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+    UnsupportedType: { description: Not jpg/png/webp (UNSUPPORTED_TYPE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+    RateLimited: { description: Too many requests (RATE_LIMITED), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+    ModelsDown: { description: All model tiers failed and no cached result (MODELS_UNAVAILABLE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+
   schemas:
     Envelope:
       type: object
       required: [success, data, error]
       properties:
-        success: {type: boolean}
+        success: { type: boolean }
         data: {}
-        error: {type: [string, "null"]}
-  responses:
-    ValidationError:
-      description: invalid request body (missing field, wrong type, empty or too-long input)
-      content:
-        application/json:
-          schema: {$ref: "#/components/schemas/Envelope"}
-          example: {success: false, data: null, error: "invalid request: input: String should have at least 1 character"}
-    RateLimited:
-      description: too many requests from this client (per-IP limit, env RATE_LIMIT, default 20/minute)
-      content:
-        application/json:
-          schema: {$ref: "#/components/schemas/Envelope"}
-          example: {success: false, data: null, error: "rate limit exceeded: 20 per 1 minute"}
-paths:
-  /health:
-    get:
-      responses:
-        "200":
-          description: up
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Envelope"}
-              example: {success: true, data: {status: up}, error: null}
-  /samples:
-    get:
-      responses:
-        "200":
-          description: seed cases
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Envelope"}
-  /runs:
-    post:
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [input]
-              properties:
-                input: {type: string, minLength: 1, maxLength: 4000}
-                privacy_mode: {type: boolean, default: false}
-      responses:
-        "200":
-          description: run started
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Envelope"}
-              example: {success: true, data: {run_id: abc123}, error: null}
-        "422": {$ref: "#/components/responses/ValidationError"}
-        "429": {$ref: "#/components/responses/RateLimited"}
-  /runs/{run_id}:
-    get:
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}]
-      responses:
-        "200":
-          description: events + state
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Envelope"}
-  /runs/{run_id}/events:
-    get:
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}]
-      responses:
-        "200":
-          description: "SSE stream of {node, status, tier_used, ms}"
-          content:
-            text/event-stream: {}
-  /runs/{run_id}/resume:
-    post:
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [approve]
-              properties:
-                approve: {type: boolean}
-      responses:
-        "200":
-          description: resumed
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Envelope"}
-        "422": {$ref: "#/components/responses/ValidationError"}
-        "429": {$ref: "#/components/responses/RateLimited"}
+        error:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/ApiError"
+
+    ErrorEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { const: false }
+        data: { type: "null" }
+        error: { $ref: "#/components/schemas/ApiError" }
+
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [VALIDATION_ERROR, ORDER_NOT_FOUND, INVALID_STATE, CHALLENGE_EXPIRED, FILE_TOO_LARGE, UNSUPPORTED_TYPE, RATE_LIMITED, MODELS_UNAVAILABLE, INTERNAL]
+        message: { type: string }
+
+    Health:
+      type: object
+      required: [status, tiers_up]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        tiers_up: { type: array, items: { $ref: "#/components/schemas/Tier" } }
+
+    Tier: { type: string, enum: [groq, gemini, local, cache] }
+
+    DemoLoadRequest:
+      type: object
+      required: [case]
+      properties:
+        case: { type: string, enum: [day, cod_high_risk, return_wardrobing, return_replay, return_genuine] }
+
+    DemoLoadResult:
+      type: object
+      required: [order_ids, focus_order_id]
+      properties:
+        order_ids: { type: array, items: { type: string } }
+        focus_order_id: { type: string }
+
+    OrderState:
+      type: string
+      enum: [NEW, SHIP_VERIFIED, CONVERTED_PREPAID, HOLD_FOR_REVIEW, AUTO_CANCEL, DELIVERED, RETURN_REQUESTED, CHALLENGE_ISSUED, RETURN_APPROVED, RETURN_BLOCKED, RETURN_HOLD]
+
+    Order:
+      type: object
+      required: [id, sku, title, value_inr, payment, buyer_masked, address, pincode, placed_at, state]
+      properties:
+        id: { type: string, examples: ["PO-0402"] }
+        sku: { type: string, examples: ["KRT-0412"] }
+        title: { type: string, examples: ["Maroon chanderi kurta, size M"] }
+        value_inr: { type: integer, minimum: 0 }
+        payment: { type: string, enum: [COD, PREPAID] }
+        buyer_masked: { type: string, examples: ["R***a, +91 98xxxxxx21"] }
+        address: { type: string }
+        pincode: { type: string, pattern: "^[1-9][0-9]{5}$" }
+        placed_at: { type: string, format: date-time }
+        state: { $ref: "#/components/schemas/OrderState" }
+
+    OrderPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Order" } }
+        next_cursor: { type: [string, "null"] }
+
+    Signal:
+      type: object
+      required: [code, label, weight]
+      properties:
+        code: { type: string, enum: [PINCODE_RTO_HIGH, PINCODE_RTO_MEDIUM, ADDRESS_VAGUE, VALUE_ANOMALY, LATE_NIGHT, FIRST_TIME_COD, PHONE_PATTERN] }
+        label: { type: string }
+        weight: { type: integer }
+
+    RiskResult:
+      type: object
+      required: [order_id, band, score, signals, reasons, state, tier_used, ms]
+      properties:
+        order_id: { type: string }
+        band: { type: string, enum: [LOW, MEDIUM, HIGH] }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        signals: { type: array, items: { $ref: "#/components/schemas/Signal" } }
+        reasons: { type: array, items: { type: string }, maxItems: 4, description: "Plain-English reasons from the LLM" }
+        state: { $ref: "#/components/schemas/OrderState" }
+        tier_used: { $ref: "#/components/schemas/Tier" }
+        ms: { type: integer }
+
+    Nudge:
+      type: object
+      required: [message_hinglish, upi_link, discount_inr]
+      properties:
+        message_hinglish: { type: string }
+        upi_link: { type: string, description: "Mock link, never a real payee" }
+        discount_inr: { type: integer, const: 25 }
+        voice_url: { type: [string, "null"], description: "Innovation layer; null in MUST scope" }
+
+    StateChange:
+      type: object
+      required: [order_id, state, saved_inr]
+      properties:
+        order_id: { type: string }
+        state: { $ref: "#/components/schemas/OrderState" }
+        saved_inr: { type: integer, minimum: 0 }
+
+    OverrideRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [SHIP, CANCEL, APPROVE_RETURN, BLOCK_RETURN] }
+        note: { type: string, maxLength: 200 }
+
+    ReturnRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, enum: [DEFECTIVE, WRONG_SIZE, NOT_AS_DESCRIBED, CHANGED_MIND] }
+        buyer_note: { type: string, maxLength: 300 }
+
+    Challenge:
+      type: object
+      required: [nonce, gesture, target, instruction_hinglish, expires_at]
+      properties:
+        nonce: { type: string }
+        gesture: { type: string, examples: ["TWO_FINGERS", "THUMBS_UP", "OPEN_PALM", "THREE_FINGERS"] }
+        target: { type: string, examples: ["BRAND_TAG", "MRP_TAG", "SIZE_LABEL"] }
+        instruction_hinglish: { type: string, examples: ["Kurta ka brand tag 2 ungliyon ke saath photo mein dikhaiye"] }
+        expires_at: { type: string, format: date-time }
+
+    Freshness:
+      type: object
+      required: [exif_present, flags]
+      properties:
+        exif_present: { type: boolean }
+        captured_at: { type: [string, "null"], format: date-time }
+        flags: { type: array, items: { type: string, enum: [NO_EXIF, OLDER_THAN_CHALLENGE, SOFTWARE_EDITED, LOW_RESOLUTION] } }
+
+    Verdict:
+      type: object
+      required: [tag_match, gesture_ok, wear_signs, confidence]
+      properties:
+        tag_match: { type: string, enum: [MATCH, MISMATCH, MISSING, UNREADABLE] }
+        tag_text_read: { type: [string, "null"] }
+        gesture_ok: { type: boolean }
+        wear_signs: { type: array, items: { type: string }, maxItems: 6 }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        freshness: { $ref: "#/components/schemas/Freshness" }
+
+    ReturnDecision:
+      type: object
+      required: [order_id, verdict, decision, reasons, saved_inr, tier_used, cached]
+      properties:
+        order_id: { type: string }
+        verdict: { $ref: "#/components/schemas/Verdict" }
+        decision: { type: string, enum: [APPROVE_REVERSE_PICKUP, BLOCK_AND_ESCALATE, HOLD_FOR_SELLER] }
+        reasons: { type: array, items: { type: string } }
+        saved_inr: { type: integer, minimum: 0 }
+        tier_used: { $ref: "#/components/schemas/Tier" }
+        cached: { type: boolean }
+
+    TraceEvent:
+      type: object
+      required: [order_id, node, status, ms, created_at]
+      properties:
+        order_id: { type: string }
+        node: { type: string, examples: ["rule_signals", "explain", "vision_audit", "decide"] }
+        tool: { type: [string, "null"] }
+        tier: { oneOf: [ { type: "null" }, { $ref: "#/components/schemas/Tier" } ] }
+        model: { type: [string, "null"] }
+        status: { type: string, enum: [ok, retry, fallback, error, cached] }
+        ms: { type: integer }
+        summary: { type: string, maxLength: 160 }
+        created_at: { type: string, format: date-time }
+
+    Brief:
+      type: object
+      required: [text_hinglish, totals]
+      properties:
+        text_hinglish: { type: string }
+        voice_url: { type: [string, "null"] }
+        totals:
+          type: object
+          required: [saved_inr, cod_converted, cod_cancelled, returns_blocked, returns_approved, holds]
+          properties:
+            saved_inr: { type: integer }
+            cod_converted: { type: integer }
+            cod_cancelled: { type: integer }
+            returns_blocked: { type: integer }
+            returns_approved: { type: integer }
+            holds: { type: integer }
+
+    Ledger:
+      type: object
+      required: [total_inr, by_gate]
+      properties:
+        total_inr: { type: integer }
+        by_gate:
+          type: object
+          required: [cod, returns]
+          properties:
+            cod: { type: integer }
+            returns: { type: integer }

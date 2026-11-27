@@ -1,30 +1,18 @@
-# Traceability
+# Traceability matrix — Pakka Order
 
-Every MUST in AGENTS.md has a row here. `/newslice` ticks rows; `/harden` and `/submitpack` read them.
-Source: **PS-explicit** (stated in the problem statement) · **PS-implicit** (needed to satisfy it) · **User need** (from research/interviews).
-Status: `todo` · `in progress` · `done` (tested + demoable) · `cut` (moved to WON'T).
+Tick a box only when the test passes in CI. Commit messages name the requirement IDs.
 
-| Req ID | Requirement | Source | Feature | Test(s) | Demo moment | Status |
+| Req | Requirement | Feature | Test(s) | Demo moment | Rubric | Done |
 |---|---|---|---|---|---|---|
-| R1 | <what the user must be able to do> | PS-explicit | <slice / screen> | `backend/tests/test_<x>.py::test_<y>`, `frontend/e2e/<z>.spec.ts` | <mm:ss in demo> | todo |
-| R2 | <...> | PS-implicit | <...> | <...> | <...> | todo |
-| R3 | <...> | User need | <...> | <...> | <...> | todo |
-
-## Non-functional requirements
-| Req ID | Requirement | Evidence | Status |
-|---|---|---|---|
-| NF1 | Works offline (Privacy Mode: local model only) | `bash scripts/smoke_demo.sh --privacy` | todo |
-| NF2 | Accessible (WCAG 2.2 AA target, axe clean) | `frontend/e2e/demo-path.spec.ts` | todo |
-| NF3 | Secure by default (headers, CORS, rate limit, validation) | SECURITY.md, `backend/tests/` | todo |
-| NF4 | CI green (lint, types, tests, coverage, audits) | `.github/workflows/ci.yml` | todo |
-
-## Worked example (template sample case)
-What the template already does, filled in as a reference. Every test cited exists; replace this section with
-your event's rows (or keep R-ex rows that you demo). Vitest tests are cited as `file::"it name"`.
-
-| Req ID | Requirement | Source | Feature | Test(s) | Demo moment | Status |
-|---|---|---|---|---|---|---|
-| R-ex1 | Load a sample case into the input | User need | `GET /samples` + "Load sample case" button (`page.tsx`) | `backend/tests/test_api.py::test_samples_are_seeded`, `frontend/src/app/page.test.tsx::"loads the sample case into the input"`, `frontend/e2e/demo-path.spec.ts` (demo path) | first click of the demo | done |
-| R-ex2 | Run the agent, approve, and watch trace events stream live | PS-implicit | `POST /runs` + SSE `GET /runs/{id}/events` + `TracePanel` | `backend/tests/test_api.py::test_graph_interrupt_and_resume`, `backend/tests/test_api.py::test_graph_reject_cancels_action`, `frontend/src/components/TracePanel.test.tsx::"renders one live list item per event with tier and timing"`, `frontend/e2e/demo-path.spec.ts` (only test that exercises the SSE stream end to end) | run + approve | done |
-| R-ex3 | Privacy Mode forces the local model tier | User need | `privacy_mode` / `PRIVACY_MODE` in `llm.py` | `backend/tests/test_llm.py::test_privacy_mode_never_calls_cloud`, `backend/tests/test_llm.py::test_privacy_mode_env_accepts_truthy_values`, `backend/tests/test_llm.py::test_tier_order_default_and_privacy`; live: `bash scripts/smoke_demo.sh --privacy` | toggle Privacy Mode, trace shows `local` | done |
-| NF-ex | Accessible demo path (WCAG 2.2 AA tags, no serious/critical axe violations) | PS-implicit | labelled landmarks + controls, `aria-live` trace/result | `frontend/e2e/demo-path.spec.ts` (axe at load, after run, after approve), `frontend/src/app/page.test.tsx::"has a labelled main landmark and a labelled case input"`, `frontend/src/components/TracePanel.test.tsx::"shows an empty state inside a labelled complementary landmark"` | whole demo | done |
+| R1 | Judges load a realistic case with zero setup | `/api/demo/load` + Sample case bar | `test_demo_load_idempotent`; e2e `sample case fills panes` | 0–8 s | UX | [ ] |
+| R2 | Score a COD order with plain-English reasons | rules.py + `explain` (JSON) | `test_rules_bands` (3 seed orders); `test_explain_schema_retry_then_fallback` | 8–25 s | Use of AI | [ ] |
+| R3 | Nudge risky buyer to prepaid | `compose_nudge` + mock UPI `/pay` | `test_nudge_has_amount_and_link`; e2e `pay converts to prepaid` | 25–40 s | E-com value | [ ] |
+| R4 | Return request issues a fresh challenge | challenge.py (nonce, 10-min expiry) | `test_challenge_no_repeat`; `test_expired_challenge_410` | 40–48 s | Innovation | [ ] |
+| R5 | Safe, validated evidence upload | `/evidence` multipart, private bucket | `test_upload_413_415_422`; e2e `upload input labelled` | 48–55 s | Security/UX | [ ] |
+| R6 | Photo freshness check (soft) | freshness.py (EXIF) | `test_stripped_exif_flags_not_blocks` | trace line | Use of AI | [ ] |
+| R7 | Item verdict, rules decide | `vision_audit` + decision rules | `test_decide_block_hold_approve` (3 fixtures); `test_vision_invalid_json_next_tier` | 55–80 s | Use of AI | [ ] |
+| R8 | ₹ impact visible | ledger.py + LedgerCounter (Realtime) | `test_ledger_totals`; e2e `counter updates` | all beats | E-com value | [ ] |
+| R9 | Seller stays in control | `/brief` + `/override` | `test_override_writes_event`; e2e `override via keyboard` | 80–90 s | UX | [ ] |
+| R10 | Agent decisions visible | trace.py + TracePanel (aria-live) | e2e `each beat adds ≥3 trace rows`; axe | every beat | Use of AI | [ ] |
+| R11 | Survives rate limits / outages | llm.py router + TTL cache + cached verdicts | `test_timeout_falls_to_next_tier`; `test_cache_hit_skips_model` | Q&A | Prototype | [ ] |
+| R12 | Callable by other agents | mcp_server.py (FastMCP) | MCP Inspector call on PO-0402 | pitch close | Innovation | [ ] |

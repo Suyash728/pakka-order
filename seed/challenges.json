@@ -1,0 +1,16 @@
+{
+  "gestures": {
+    "TWO_FINGERS": "2 ungliyan (V sign)",
+    "THREE_FINGERS": "3 ungliyan",
+    "THUMBS_UP": "thumbs up",
+    "OPEN_PALM": "khuli hatheli",
+    "OK_SIGN": "OK ka sign"
+  },
+  "targets": {
+    "BRAND_TAG": "brand tag",
+    "MRP_TAG": "MRP tag",
+    "SIZE_LABEL": "size label",
+    "INVOICE_SLIP": "delivery slip"
+  },
+  "template_hinglish": "{item} ka {target} {gesture} ke saath ek hi photo mein dikhaiye. 10 minute mein upload karein."
+}

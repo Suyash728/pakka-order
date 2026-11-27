@@ -1,0 +1,92 @@
+[
+  {
+    "sku": "KRT-0412",
+    "seller_id": "demo-seller",
+    "title": "Maroon chanderi kurta",
+    "category": "kurta",
+    "price_inr": 1299,
+    "reference_photo": "catalog/KRT-0412.jpg",
+    "invoice_tag_prefix": "KRT-0412"
+  },
+  {
+    "sku": "KRT-0415",
+    "seller_id": "demo-seller",
+    "title": "Indigo block-print cotton kurta",
+    "category": "kurta",
+    "price_inr": 999,
+    "reference_photo": "catalog/KRT-0415.jpg",
+    "invoice_tag_prefix": "KRT-0415"
+  },
+  {
+    "sku": "KRT-0420",
+    "seller_id": "demo-seller",
+    "title": "Mustard anarkali kurta set",
+    "category": "kurta_set",
+    "price_inr": 1899,
+    "reference_photo": "catalog/KRT-0420.jpg",
+    "invoice_tag_prefix": "KRT-0420"
+  },
+  {
+    "sku": "LHG-0101",
+    "seller_id": "demo-seller",
+    "title": "Pastel net lehenga with dupatta",
+    "category": "lehenga",
+    "price_inr": 2499,
+    "reference_photo": "catalog/LHG-0101.jpg",
+    "invoice_tag_prefix": "LHG-0101"
+  },
+  {
+    "sku": "LHG-0107",
+    "seller_id": "demo-seller",
+    "title": "Red bridal-look lehenga (rental-grade)",
+    "category": "lehenga",
+    "price_inr": 3999,
+    "reference_photo": "catalog/LHG-0107.jpg",
+    "invoice_tag_prefix": "LHG-0107"
+  },
+  {
+    "sku": "SAR-0210",
+    "seller_id": "demo-seller",
+    "title": "Banarasi art-silk saree",
+    "category": "saree",
+    "price_inr": 1799,
+    "reference_photo": "catalog/SAR-0210.jpg",
+    "invoice_tag_prefix": "SAR-0210"
+  },
+  {
+    "sku": "SAR-0214",
+    "seller_id": "demo-seller",
+    "title": "Georgette party-wear saree",
+    "category": "saree",
+    "price_inr": 1299,
+    "reference_photo": "catalog/SAR-0214.jpg",
+    "invoice_tag_prefix": "SAR-0214"
+  },
+  {
+    "sku": "DUP-0301",
+    "seller_id": "demo-seller",
+    "title": "Phulkari dupatta",
+    "category": "dupatta",
+    "price_inr": 699,
+    "reference_photo": "catalog/DUP-0301.jpg",
+    "invoice_tag_prefix": "DUP-0301"
+  },
+  {
+    "sku": "JUT-0501",
+    "seller_id": "demo-seller",
+    "title": "Embroidered mojari juttis",
+    "category": "footwear",
+    "price_inr": 899,
+    "reference_photo": "catalog/JUT-0501.jpg",
+    "invoice_tag_prefix": "JUT-0501"
+  },
+  {
+    "sku": "KRT-0430",
+    "seller_id": "demo-seller",
+    "title": "Men's silk-blend festive kurta",
+    "category": "kurta",
+    "price_inr": 1599,
+    "reference_photo": "catalog/KRT-0430.jpg",
+    "invoice_tag_prefix": "KRT-0430"
+  }
+]

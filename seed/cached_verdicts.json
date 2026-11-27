@@ -1,0 +1,27 @@
+{
+  "PO-0402": {
+    "tag_match": "MISSING",
+    "tag_text_read": null,
+    "gesture_ok": false,
+    "wear_signs": [
+      "deep creases at waist",
+      "stain near collar",
+      "loose threads at hem"
+    ],
+    "confidence": 0.82
+  },
+  "PO-0403": {
+    "tag_match": "UNREADABLE",
+    "tag_text_read": null,
+    "gesture_ok": false,
+    "wear_signs": [],
+    "confidence": 0.7
+  },
+  "PO-0404": {
+    "tag_match": "MATCH",
+    "tag_text_read": "KRT-0415-B12",
+    "gesture_ok": true,
+    "wear_signs": [],
+    "confidence": 0.88
+  }
+}
