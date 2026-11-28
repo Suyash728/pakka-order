@@ -11,6 +11,8 @@ dependencies = [
     "slowapi>=0.1.10",
     "supabase>=2.34,<3",
     "python-multipart>=0.0.18",
+    "pillow>=10.0.0",
+    "mcp>=1.0.0",
 ]
 
 [project.optional-dependencies]

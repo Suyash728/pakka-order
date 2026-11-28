@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field
 
 from app.db import DB
 from app.schemas import (
-    Freshness,
     OrderState,
     ReturnDecision,
     ReturnDecisionType,
@@ -18,6 +17,7 @@ from app.schemas import (
     Verdict,
 )
 from app.services import challenge as challenge_service
+from app.services import freshness as freshness_service
 from app.services import ledger, llm, trace
 
 _CACHED_VERDICTS_FILE = Path(__file__).resolve().parents[3] / "seed" / "cached_verdicts.json"
@@ -97,8 +97,9 @@ async def verify_return_evidence(
     challenge_service.validate_challenge(nonce, order_id)
     challenge_service.mark_challenge_used(nonce)
 
+    # Run R6 Freshness audit (soft signal)
+    freshness = freshness_service.check_freshness(tag_bytes)
     expected_tag_id = order.get("invoice_tag_id", "")
-    order.get("sku", "")
 
     # Vision prompt inputs
     prompt = (
@@ -128,7 +129,7 @@ async def verify_return_evidence(
             gesture_ok=vision_res.gesture_ok,
             wear_signs=vision_res.wear_signs,
             confidence=vision_res.confidence,
-            freshness=Freshness(exif_present=False, flags=[]),
+            freshness=freshness,
         )
     except Exception:
         # Fall back to seeded cached verdict if available
@@ -140,7 +141,7 @@ async def verify_return_evidence(
                 gesture_ok=bool(c["gesture_ok"]),
                 wear_signs=list(c.get("wear_signs", [])),
                 confidence=float(c["confidence"]),
-                freshness=Freshness(exif_present=False, flags=[]),
+                freshness=freshness,
             )
             is_cached = True
             tier_used = Tier.cache
@@ -157,7 +158,7 @@ async def verify_return_evidence(
                 gesture_ok=False,
                 wear_signs=[],
                 confidence=0.5,
-                freshness=Freshness(exif_present=False, flags=[]),
+                freshness=freshness,
             )
 
     decision, reasons = evaluate_decision_rules(verdict)
