@@ -23,7 +23,9 @@ test("demo path: load sample day -> 3 regions visible -> axe clean", async ({ pa
   const loadDayBtn = page.getByRole("button", { name: "Load sample day" });
   await expect(loadDayBtn).toBeVisible();
   await loadDayBtn.click();
-  await expect(page.getByText("PO-0101")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Buyer chat" }).getByText("PO-0101")
+  ).toBeVisible();
 
   // 3. Verify accessibility with axe
   await expectNoSeriousA11yViolations(page);
