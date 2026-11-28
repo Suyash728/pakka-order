@@ -1,189 +1,183 @@
-"""3-tier LLM router. EVERY model call in this repo goes through `chat()`.
+"""3-tier LLM router for Pakka Order.
 
-Tier 1 Groq (3 s timeout) -> on 429/timeout/error -> Tier 2 Gemini Flash-Lite
--> on failure, no network, or privacy_mode -> Tier 3 local vLLM.
-All three speak the OpenAI chat format, so one client class covers them.
+Roles:
+- explain: Groq -> Gemini -> vLLM (3 s timeout)
+- copy: Groq -> Gemini -> vLLM (3 s timeout)
+- vision: Gemini -> Gemini -> vLLM (10 s timeout)
 
-Env switches:
-  PRIVACY_MODE=1|true  local tier only        LLM_MOCK=1|true  canned replies, no network (tests/CI)
-  LLM_CACHE_TTL=300    seconds to cache identical calls (0 disables)
+All calls route through private seam `_provider_call(role, tier, prompt, **kwargs)`
+so tests can patch it with `fake_llm`.
 """
 
 from __future__ import annotations
 
-import hashlib
+import asyncio
 import json
 import os
-import threading
 import time
-from collections import OrderedDict
-from dataclasses import dataclass
-from functools import cache
+from typing import Any
 
-from openai import OpenAI, OpenAIError
+from pydantic import BaseModel, ValidationError
 
-_TRUE = {"1", "true", "yes", "on"}
+from app.schemas import Tier
+from app.services import cache, trace
 
-
-def env_flag(name: str) -> bool:
-    return os.environ.get(name, "").strip().lower() in _TRUE
-
-
-@dataclass(frozen=True)
-class Tier:
-    name: str
-    base_url: str
-    key_env: str
-    model: str
-    timeout: float
-
-
-def _tiers() -> dict[str, Tier]:
-    e = os.environ.get
-    return {
-        "groq": Tier(
-            "groq",
-            "https://api.groq.com/openai/v1",
-            "GROQ_API_KEY",
-            e("GROQ_MODEL", "openai/gpt-oss-120b"),
-            float(e("GROQ_TIMEOUT", "3")),
-        ),
-        "gemini": Tier(
-            "gemini",
-            "https://generativelanguage.googleapis.com/v1beta/openai/",
-            "GEMINI_API_KEY",
-            e("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-            20.0,
-        ),
-        # vLLM on this desktop listens on :8001 (SGLang owns :8000).
-        "local": Tier(
-            "local",
-            e("VLLM_BASE_URL", "http://localhost:8001/v1"),
-            "VLLM_API_KEY",
-            e("VLLM_MODEL", "nvidia/Qwen3-14B-NVFP4"),
-            120.0,
-        ),
-    }
+ROLE_TIERS: dict[str, list[tuple[str, str, float]]] = {
+    "explain": [
+        ("groq", os.environ.get("GROQ_EXPLAIN_MODEL", "openai/gpt-oss-120b"), 3.0),
+        ("gemini", os.environ.get("GEMINI_EXPLAIN_MODEL", "gemini-3.5-flash-lite"), 3.0),
+        ("local", os.environ.get("VLLM_MODEL", "nvidia/Qwen2.5-VL-7B-Instruct-NVFP4"), 3.0),
+    ],
+    "copy": [
+        ("groq", os.environ.get("GROQ_COPY_MODEL", "openai/gpt-oss-20b"), 3.0),
+        ("gemini", os.environ.get("GEMINI_COPY_MODEL", "gemini-3.5-flash-lite"), 3.0),
+        ("local", os.environ.get("VLLM_MODEL", "nvidia/Qwen2.5-VL-7B-Instruct-NVFP4"), 3.0),
+    ],
+    "vision": [
+        ("gemini", os.environ.get("GEMINI_HERO_MODEL", "gemini-3.8-flash"), 10.0),
+        ("gemini", os.environ.get("GEMINI_VISION_MODEL", "gemini-3.5-flash-lite"), 10.0),
+        ("local", os.environ.get("VLLM_MODEL", "nvidia/Qwen2.5-VL-7B-Instruct-NVFP4"), 10.0),
+    ],
+}
 
 
-# Hero call only (20 req/day free): pass model=HERO_MODEL with tiers=("gemini",).
-HERO_MODEL = os.environ.get("GEMINI_HERO_MODEL", "gemini-3.8-flash")
+async def _provider_call(role: str, tier: str, prompt: str, **kwargs) -> dict[str, Any]:
+    """Single seam for provider execution. Can be monkeypatched in tests."""
+    from openai import AsyncOpenAI
 
+    is_privacy = os.environ.get("PRIVACY_MODE", "").lower() in ("1", "true", "yes")
+    if is_privacy and tier != "local":
+        raise RuntimeError("Privacy mode enabled: cloud provider prohibited")
 
-@cache
-def _client(base_url: str, key: str, timeout: float) -> OpenAI:
-    return OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=0)
-
-
-@dataclass
-class LLMResult:
-    text: str
-    tier: str
-    model: str
-    ms: int
-    message: object = None  # raw message (tool_calls etc.)
-
-
-class AllTiersFailed(RuntimeError):
-    pass
-
-
-def tier_order(privacy_mode: bool = False) -> tuple[str, ...]:
-    if privacy_mode or env_flag("PRIVACY_MODE"):
-        return ("local",)
-    return ("groq", "gemini", "local")
-
-
-# ---------- TTL cache (identical calls within LLM_CACHE_TTL seconds reuse the answer) ----------
-_CACHE_MAX = 256
-_cache: OrderedDict[str, tuple[float, LLMResult]] = OrderedDict()
-_cache_lock = threading.Lock()
-
-
-def _cache_key(
-    messages: list[dict], order: tuple[str, ...], model: str | None, kwargs: dict
-) -> str:
-    norm = [{**m, "content": " ".join(str(m.get("content", "")).split())} for m in messages]
-    blob = json.dumps([norm, order, model, kwargs], sort_keys=True, default=str)
-    return hashlib.sha256(blob.encode()).hexdigest()
-
-
-def _cache_get(key: str) -> LLMResult | None:
-    with _cache_lock:
-        hit = _cache.get(key)
-        if hit is None:
-            return None
-        expires, result = hit
-        if expires < time.monotonic():
-            del _cache[key]
-            return None
-        _cache.move_to_end(key)
-        return result
-
-
-def _cache_put(key: str, result: LLMResult, ttl: float) -> None:
-    with _cache_lock:
-        _cache[key] = (time.monotonic() + ttl, result)
-        _cache.move_to_end(key)
-        while len(_cache) > _CACHE_MAX:
-            _cache.popitem(last=False)
-
-
-def cache_clear() -> None:
-    with _cache_lock:
-        _cache.clear()
-
-
-def chat(
-    messages: list[dict],
-    *,
-    privacy_mode: bool = False,
-    tiers: tuple[str, ...] | None = None,
-    model: str | None = None,
-    **kwargs,
-) -> LLMResult:
-    """Return the first successful completion. kwargs pass through (tools, temperature...)."""
-    if env_flag("LLM_MOCK"):
-        last = str(messages[-1].get("content", "")) if messages else ""
-        return LLMResult(f"[mock] {last[:80]}", "mock", "mock", 0)
-
-    order = tiers or tier_order(privacy_mode)
-    ttl = float(os.environ.get("LLM_CACHE_TTL", "300"))
-    key = _cache_key(messages, order, model, kwargs) if ttl > 0 else ""
-    if key and (hit := _cache_get(key)) is not None:
-        return hit
-
-    errors: list[str] = []
-    all_tiers = _tiers()
-    for name in order:
-        t = all_tiers[name]
-        api_key = os.environ.get(t.key_env) or ("EMPTY" if name == "local" else "")
+    if tier == "groq":
+        api_key = os.environ.get("GROQ_API_KEY", "")
         if not api_key:
-            errors.append(f"{name}: no {t.key_env}")
-            continue
-        call_kwargs = dict(kwargs)
-        if name == "local" and not env_flag("LOCAL_THINKING"):
-            # Qwen3 thinks by default (~10 s/call); off = demo-speed answers.
-            call_kwargs.setdefault(
-                "extra_body", {"chat_template_kwargs": {"enable_thinking": False}}
-            )
-        start = time.perf_counter()
-        try:
-            resp = _client(t.base_url, api_key, t.timeout).chat.completions.create(
-                model=model or t.model, messages=messages, **call_kwargs
-            )
-        except OpenAIError as exc:  # 429, timeout, DNS, refused, 5xx -> next tier
-            errors.append(f"{name}: {type(exc).__name__}: {exc}"[:200])
-            continue
-        msg = resp.choices[0].message
-        result = LLMResult(
-            msg.content or "",
-            name,
-            model or t.model,
-            int((time.perf_counter() - start) * 1000),
-            msg,
+            raise RuntimeError("GROQ_API_KEY not configured")
+        client = AsyncOpenAI(
+            base_url="https://api.groq.com/openai/v1", api_key=api_key, timeout=3.0
         )
-        if key:
-            _cache_put(key, result, ttl)
-        return result
-    raise AllTiersFailed("; ".join(errors))
+        model = kwargs.get("model", "openai/gpt-oss-120b")
+    elif tier == "gemini":
+        api_key = os.environ.get("GEMINI_API_KEY", "")
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY not configured")
+        client = AsyncOpenAI(
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            api_key=api_key,
+            timeout=kwargs.get("timeout", 10.0),
+        )
+        model = kwargs.get("model", "gemini-3.5-flash-lite")
+    elif tier == "local":
+        base_url = os.environ.get("VLLM_BASE_URL", "http://localhost:8000/v1")
+        client = AsyncOpenAI(
+            base_url=base_url, api_key="EMPTY", timeout=kwargs.get("timeout", 10.0)
+        )
+        model = kwargs.get("model", "nvidia/Qwen2.5-VL-7B-Instruct-NVFP4")
+    else:
+        raise ValueError(f"Unknown tier: {tier}")
+
+    messages = [{"role": "user", "content": prompt}]
+    resp = await client.chat.completions.create(
+        model=model,
+        messages=messages,
+        response_format={"type": "json_object"} if kwargs.get("json_mode", True) else None,
+    )
+    content = resp.choices[0].message.content or "{}"
+    return json.loads(content)
+
+
+async def call_llm[T: BaseModel](
+    role: str,
+    prompt: str,
+    response_model: type[T],
+    order_id: str = "SYSTEM",
+    node: str = "llm",
+    **kwargs,
+) -> tuple[T, Tier, int]:
+    """Execute LLM call with 3-tier fallback and TTL cache."""
+    normalized_input = " ".join(prompt.split())
+    cached_key = cache.cache_key(role, "any", normalized_input)
+    cached_data = cache.cache_get(cached_key)
+    if cached_data is not None:
+        try:
+            validated = response_model.model_validate(cached_data)
+            trace.emit(
+                order_id=order_id,
+                node=node,
+                status="cached",
+                tier=Tier.cache,
+                summary=f"{role} cache hit",
+            )
+            return validated, Tier.cache, 0
+        except ValidationError:
+            pass
+
+    tiers_config = ROLE_TIERS.get(role, ROLE_TIERS["explain"])
+    if os.environ.get("PRIVACY_MODE", "").lower() in ("1", "true", "yes"):
+        tiers_config = [t for t in tiers_config if t[0] == "local"]
+
+    last_error: Exception | None = None
+
+    for tier_name, model_name, timeout_secs in tiers_config:
+        tier_enum = Tier(tier_name)
+        for attempt in range(2):
+            start_t = time.perf_counter()
+            try:
+                call_coro = _provider_call(
+                    role, tier_name, prompt, model=model_name, timeout=timeout_secs, **kwargs
+                )
+                raw_dict = await asyncio.wait_for(call_coro, timeout=timeout_secs)
+                ms = int((time.perf_counter() - start_t) * 1000)
+                validated = response_model.model_validate(raw_dict)
+                trace.emit(
+                    order_id=order_id,
+                    node=node,
+                    status="ok" if tier_name == tiers_config[0][0] else "fallback",
+                    tier=tier_enum,
+                    model=model_name,
+                    ms=ms,
+                    summary=f"{node} · {tier_name} · {model_name} · {ms}ms",
+                )
+                cache.cache_put(cached_key, validated.model_dump())
+                return validated, tier_enum, ms
+
+            except (ValidationError, json.JSONDecodeError) as val_err:
+                ms = int((time.perf_counter() - start_t) * 1000)
+                last_error = val_err
+                if attempt == 0:
+                    trace.emit(
+                        order_id=order_id,
+                        node=node,
+                        status="retry",
+                        tier=tier_enum,
+                        model=model_name,
+                        ms=ms,
+                        summary=f"{role} schema validation error, retrying tier {tier_name}",
+                    )
+                    continue
+                else:
+                    trace.emit(
+                        order_id=order_id,
+                        node=node,
+                        status="fallback",
+                        tier=tier_enum,
+                        model=model_name,
+                        ms=ms,
+                        summary=f"{role} tier {tier_name} failed twice, trying next tier",
+                    )
+                    break
+            except Exception as exc:
+                ms = int((time.perf_counter() - start_t) * 1000)
+                last_error = exc
+                trace.emit(
+                    order_id=order_id,
+                    node=node,
+                    status="fallback",
+                    tier=tier_enum,
+                    model=model_name,
+                    ms=ms,
+                    summary=f"{role} tier {tier_name} failed: {type(exc).__name__}",
+                )
+                break
+
+    raise RuntimeError(f"All model tiers failed for role {role}: {last_error}")
