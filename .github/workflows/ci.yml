@@ -30,16 +30,16 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
   e2e-a11y:
     runs-on: ubuntu-latest
-    needs: [frontend]
+    needs: [backend, frontend]
     defaults: { run: { working-directory: frontend } }
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12 && (cd ../backend && uv sync)
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci && npx playwright install --with-deps chromium
-      - run: npx @stoplight/prism-cli mock ../openapi.yaml -p 4010 &
       - run: npx playwright test
-        env: { NEXT_PUBLIC_API_BASE_URL: http://localhost:4010 }
   secrets:
     runs-on: ubuntu-latest
     steps:
