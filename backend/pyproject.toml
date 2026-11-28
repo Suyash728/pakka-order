@@ -10,6 +10,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "slowapi>=0.1.10",
     "supabase>=2.34,<3",
+    "python-multipart>=0.0.18",
 ]
 
 [project.optional-dependencies]

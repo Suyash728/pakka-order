@@ -28,7 +28,7 @@ from slowapi.errors import RateLimitExceeded  # noqa: E402
 from slowapi.util import get_remote_address  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
-from app.routers import brief, demo, health, orders  # noqa: E402
+from app.routers import brief, demo, health, orders, returns  # noqa: E402
 from app.schemas import ApiError, ApiErrorCode, Envelope  # noqa: E402
 
 limiter = Limiter(key_func=get_remote_address)
@@ -117,4 +117,5 @@ async def http_exception_handler(_: Request, exc: StarletteHTTPException) -> JSO
 app.include_router(health.router)
 app.include_router(demo.router)
 app.include_router(orders.router)
+app.include_router(returns.router)
 app.include_router(brief.router)
