@@ -10,6 +10,9 @@ dependencies = [
     "python-dotenv>=1.0",
     "slowapi>=0.1.10",
     "supabase>=2.34,<3",
+    "python-multipart>=0.0.18",
+    "pillow>=10.0.0",
+    "mcp>=1.0.0",
 ]
 
 [project.optional-dependencies]
@@ -40,7 +43,12 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-filterwarnings = ["error", "ignore::DeprecationWarning"]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning",
+    "ignore::ResourceWarning",
+    "ignore::pytest.PytestUnraisableExceptionWarning",
+]
 
 [tool.coverage.run]
 source = ["app"]

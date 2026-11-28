@@ -1,159 +1,166 @@
 "use client";
 
-import { useRef, useState } from "react";
-import TracePanel, { type TraceEvent } from "@/components/TracePanel";
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787";
-
-type Envelope<T> = { success: boolean; data: T | null; error: string | null };
-type Sample = { id: string; title: string; input: string };
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, init);
-  const body = (await res.json()) as Envelope<T>;
-  if (!body.success || body.data === null) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body.data;
-}
-
-const postJson = (body: unknown): RequestInit => ({
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
+import { useEffect, useState } from "react";
+import { api, Ledger, Order, TraceEvent } from "@/lib/api";
+import { SampleCaseBar } from "@/components/SampleCaseBar";
+import { LedgerCounter } from "@/components/LedgerCounter";
+import { BuyerPane } from "@/components/BuyerPane";
+import { TracePanel } from "@/components/TracePanel";
+import { SellerPane } from "@/components/SellerPane";
+import { subscribeToEvents, subscribeToLedger } from "@/lib/supabase";
 
 export default function Home() {
-  const [input, setInput] = useState("");
-  const [privacy, setPrivacy] = useState(false);
+  const [activeCase, setActiveCase] = useState("day");
+  const [loading, setLoading] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [events, setEvents] = useState<TraceEvent[]>([]);
-  const [runId, setRunId] = useState<string | null>(null);
-  const [waiting, setWaiting] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const es = useRef<EventSource | null>(null);
+  const [ledger, setLedger] = useState<Ledger>({
+    total_inr: 0,
+    by_gate: { cod: 0, returns: 0 },
+  });
 
-  async function guarded(fn: () => Promise<void>) {
-    setError(null);
+  const fetchLedger = async () => {
     try {
-      await fn();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const res = await api.getLedger();
+      setLedger(res);
+    } catch {
+      // Offline or mock
     }
-  }
+  };
 
-  const loadSample = () =>
-    guarded(async () => {
-      const samples = await api<Sample[]>("/samples");
-      if (samples[0]) setInput(samples[0].input);
-    });
+  const handleSelectCase = async (caseId: string) => {
+    setActiveCase(caseId);
+    setLoading(true);
+    try {
+      const result = await api.loadDemo(caseId);
+      const ordersPage = await api.listOrders(30);
+      setOrders(ordersPage.items);
 
-  function listen(id: string) {
-    es.current?.close();
-    const src = new EventSource(`${API}/runs/${id}/events`);
-    src.onmessage = (m) => {
-      const ev: TraceEvent & { result?: string } = JSON.parse(m.data);
-      setEvents((prev) => [...prev, ev]);
-      if (ev.node === "approval" && ev.status === "waiting") setWaiting(true);
-      if (ev.result) setResult(ev.result);
+      const focus =
+        ordersPage.items.find((o) => o.id === result.focus_order_id) ||
+        ordersPage.items[0] ||
+        null;
+      setSelectedOrder(focus);
+
+      if (focus) {
+        try {
+          const evs = await api.getOrderEvents(focus.id);
+          setEvents(evs);
+        } catch {
+          setEvents([]);
+        }
+      }
+
+      await fetchLedger();
+    } catch (err) {
+      console.error("Failed to load demo case:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Initial load
+  useEffect(() => {
+    let mounted = true;
+
+    const loadInitial = async () => {
+      setLoading(true);
+      try {
+        const result = await api.loadDemo("day");
+        const ordersPage = await api.listOrders(30);
+        if (!mounted) return;
+        setOrders(ordersPage.items);
+
+        const focus =
+          ordersPage.items.find((o) => o.id === result.focus_order_id) ||
+          ordersPage.items[0] ||
+          null;
+        setSelectedOrder(focus);
+
+        if (focus) {
+          try {
+            const evs = await api.getOrderEvents(focus.id);
+            if (mounted) setEvents(evs);
+          } catch {
+            if (mounted) setEvents([]);
+          }
+        }
+
+        const ledgerRes = await api.getLedger().catch(() => null);
+        if (mounted && ledgerRes) {
+          setLedger(ledgerRes);
+        }
+      } catch (err) {
+        console.error("Initial load failed:", err);
+      } finally {
+        if (mounted) setLoading(false);
+      }
     };
-    src.addEventListener("end", () => src.close());
-    es.current = src;
-  }
 
-  const run = () =>
-    guarded(async () => {
-      setEvents([]);
-      setResult(null);
-      setWaiting(false);
-      const { run_id } = await api<{ run_id: string }>(
-        "/runs",
-        postJson({ input, privacy_mode: privacy }),
-      );
-      setRunId(run_id);
-      listen(run_id);
+    void loadInitial();
+
+    // Supabase realtime subscriptions
+    const eventsChannel = subscribeToEvents((newEv: unknown) => {
+      setEvents((prev) => [...prev, newEv as TraceEvent]);
     });
 
-  const decide = (approve: boolean) =>
-    guarded(async () => {
-      setWaiting(false);
-      await api<{ run_id: string }>(`/runs/${runId}/resume`, postJson({ approve }));
+    const ledgerChannel = subscribeToLedger(() => {
+      fetchLedger();
     });
+
+    // 5s polling fallback for ledger
+    const interval = setInterval(fetchLedger, 5000);
+
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+      eventsChannel?.unsubscribe();
+      ledgerChannel?.unsubscribe();
+    };
+  }, []);
 
   return (
-    <main
-      aria-labelledby="page-title"
-      className="mx-auto flex max-w-5xl flex-col gap-4 p-4 md:flex-row"
-    >
-      <section className="flex-1 space-y-3">
-        <h1 id="page-title" className="text-2xl font-bold">
-          Hackathon starter
-        </h1>
-        <label htmlFor="case-input" className="block text-sm font-medium">
-          Case description
-        </label>
-        <textarea
-          id="case-input"
-          className="h-32 w-full rounded border p-2"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Describe the case..."
-          maxLength={4000}
-        />
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="rounded border px-3 py-1" onClick={loadSample}>
-            Load sample case
-          </button>
-          <button
-            type="button"
-            className="rounded bg-black px-3 py-1 text-white disabled:opacity-40"
-            onClick={run}
-            disabled={!input.trim()}
-          >
-            Run agent
-          </button>
-          <label className="flex items-center gap-1 text-sm">
-            <input
-              type="checkbox"
-              checked={privacy}
-              onChange={(e) => setPrivacy(e.target.checked)}
-            />
-            Privacy Mode (local GPU only)
-          </label>
-        </div>
-        {error && (
-          <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-red-800">
-            {error}
+    <main className="min-h-screen bg-background flex flex-col p-4 md:p-6 gap-4 max-w-[1600px] mx-auto">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b pb-4">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">
+            Pakka Order · AI COD & Return Shield
+          </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Checking risky orders twice: Gate 1 COD Shield & Gate 2 Proof-of-Item challenge.
           </p>
-        )}
-        {waiting && (
-          <div
-            role="group"
-            aria-labelledby="approval-q"
-            className="rounded border border-amber-400 bg-amber-50 p-3"
-          >
-            <p id="approval-q" className="mb-2 font-medium">
-              The agent wants to act. Approve?
-            </p>
-            <button
-              type="button"
-              className="mr-2 rounded bg-green-700 px-3 py-1 text-white"
-              onClick={() => decide(true)}
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              className="rounded bg-red-700 px-3 py-1 text-white"
-              onClick={() => decide(false)}
-            >
-              Reject
-            </button>
-          </div>
-        )}
-        <div role="status" aria-live="polite">
-          {result && <p className="rounded bg-gray-100 p-3">Result: {result}</p>}
         </div>
-      </section>
-      <TracePanel events={events} />
+        <div className="w-full md:w-auto">
+          <LedgerCounter
+            totalInr={ledger.total_inr}
+            codInr={ledger.by_gate.cod}
+            returnsInr={ledger.by_gate.returns}
+          />
+        </div>
+      </header>
+
+      <SampleCaseBar
+        activeCase={activeCase}
+        onSelectCase={handleSelectCase}
+        loading={loading}
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1 min-h-[600px]">
+        <BuyerPane
+          orders={orders}
+          selectedOrderId={selectedOrder?.id}
+          onSelectOrder={(ord) => {
+            setSelectedOrder(ord);
+            api.getOrderEvents(ord.id).then(setEvents).catch(() => setEvents([]));
+          }}
+          loading={loading}
+        />
+
+        <TracePanel events={events} />
+
+        <SellerPane selectedOrder={selectedOrder} />
+      </div>
     </main>
   );
 }
