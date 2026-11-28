@@ -37,10 +37,15 @@ app.state.limiter = limiter
 
 
 def _cors_origins() -> list[str]:
-    raw = os.environ.get("ALLOWED_ORIGINS") or os.environ.get(
-        "CORS_ORIGINS", "http://localhost:3000"
+    raw = os.environ.get("CORS_ORIGINS") or os.environ.get(
+        "ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:3100"
     )
-    return [o.strip() for o in raw.split(",") if o.strip() and o.strip() != "*"]
+    origins = [o.strip() for o in raw.split(",") if o.strip() and o.strip() != "*"]
+    if "http://localhost:3000" not in origins:
+        origins.append("http://localhost:3000")
+    if "http://localhost:3100" not in origins:
+        origins.append("http://localhost:3100")
+    return origins
 
 
 app.add_middleware(

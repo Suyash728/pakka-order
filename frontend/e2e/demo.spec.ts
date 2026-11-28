@@ -19,10 +19,11 @@ test("demo path: load sample day -> 3 regions visible -> axe clean", async ({ pa
   await expect(page.getByRole("region", { name: "Agent trace" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Seller co-founder" })).toBeVisible();
 
-  // 2. Click load sample day button
+  // 2. Click load sample day button and wait for orders
   const loadDayBtn = page.getByRole("button", { name: "Load sample day" });
   await expect(loadDayBtn).toBeVisible();
   await loadDayBtn.click();
+  await expect(page.getByText("PO-0101")).toBeVisible();
 
   // 3. Verify accessibility with axe
   await expectNoSeriousA11yViolations(page);
