@@ -36,6 +36,10 @@ class FakeLLM:
 
 @pytest.fixture(autouse=True)
 def _reset_env_and_cache(monkeypatch):
+    from app.db import DB, _in_memory_db
+
+    monkeypatch.setattr(DB, "get_client", classmethod(lambda cls: None))
+    _in_memory_db.reset_seed()
     cache.cache_clear()
     yield
     cache.cache_clear()

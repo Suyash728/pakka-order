@@ -20,7 +20,7 @@ _SEED_DIR = Path(__file__).resolve().parents[2] / "seed"
 
 class InMemoryDB:
     def __init__(self) -> None:
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.sellers: dict[str, dict[str, Any]] = {}
         self.catalog: dict[str, dict[str, Any]] = {}
         self.orders: dict[str, dict[str, Any]] = {}
