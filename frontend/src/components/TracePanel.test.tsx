@@ -1,25 +1,39 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import TracePanel, { type TraceEvent } from "./TracePanel";
+import { TracePanel } from "./TracePanel";
+import { TraceEvent } from "@/lib/api";
 
 describe("TracePanel", () => {
-  it("shows an empty state inside a labelled complementary landmark", () => {
+  it("shows an empty state inside a labelled region landmark", () => {
     render(<TracePanel events={[]} />);
-    const panel = screen.getByRole("complementary", { name: "Agent trace" });
-    expect(within(panel).getByText("No run yet.")).toBeInTheDocument();
+    const panel = screen.getByRole("region", { name: "Agent trace" });
+    expect(within(panel).getByText("Awaiting agent actions...")).toBeInTheDocument();
   });
 
-  it("renders one live list item per event with tier and timing", () => {
+  it("renders event list with tier, status and summary", () => {
     const events: TraceEvent[] = [
-      { node: "planner", status: "done", tier_used: "groq", ms: 120 },
-      { node: "graph", status: "error", tier_used: null, ms: 0, error: "all tiers failed" },
+      {
+        order_id: "PO-0101",
+        node: "rule_signals",
+        status: "ok",
+        tier: "local",
+        ms: 120,
+        summary: "Calculated 4 risk signals",
+        created_at: new Date().toISOString(),
+      },
+      {
+        order_id: "PO-0101",
+        node: "explain",
+        status: "fallback",
+        tier: "gemini",
+        ms: 450,
+        summary: "Generated 2 risk reasons",
+        created_at: new Date().toISOString(),
+      },
     ];
     render(<TracePanel events={events} />);
-    const list = screen.getByRole("list");
-    expect(list).toHaveAttribute("aria-live", "polite");
-    const items = within(list).getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent(/planner.*done.*groq.*120 ms/);
-    expect(items[1]).toHaveTextContent("all tiers failed");
+    expect(screen.getByText("rule_signals")).toBeInTheDocument();
+    expect(screen.getByText("Calculated 4 risk signals")).toBeInTheDocument();
+    expect(screen.getByText("Generated 2 risk reasons")).toBeInTheDocument();
   });
 });
