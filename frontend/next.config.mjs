@@ -58,6 +58,8 @@ const securityHeaders = [
 
 const nextConfig = {
   poweredByHeader: false,
+  // No floating dev-tools badge (keeps screen recordings of the local dev server clean).
+  devIndicators: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
