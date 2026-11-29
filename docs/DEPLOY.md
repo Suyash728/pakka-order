@@ -82,3 +82,4 @@ Vercel → **Add New → Project** → import this repo.
 | Every reason says "Cache" / verdict has a `cached` badge | Model keys missing or quota hit on Render; check `/health` and the Render logs |
 | `429 RATE_LIMITED` while rehearsing | Raise `RATE_LIMIT` on Render, e.g. `120/minute` |
 | First request takes ~1 minute | Free-plan cold start; warm `/health` first |
+| Build fails: `No interpreter found for Python ==3.12.*` (log shows "Installing Python version 3.14…") | Render used its default Python. `backend/.python-version` pins 3.12.13; on an older commit, set env `PYTHON_VERSION=3.12.13` and redeploy |
