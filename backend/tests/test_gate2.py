@@ -1,5 +1,7 @@
 import io
 
+from PIL import Image
+
 from app.schemas import (
     OrderState,
     ReturnDecisionType,
@@ -8,6 +10,12 @@ from app.schemas import (
     Verdict,
 )
 from app.services import gate2
+
+
+def _jpeg(color: str = "white") -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 800), color).save(buf, format="JPEG")
+    return buf.getvalue()
 
 
 def test_decide_block_hold_approve():
@@ -110,8 +118,8 @@ def test_cached_verdict_wardrobing_blocks_and_saves_120(client, fake_llm):
         "/api/returns/PO-0402/evidence",
         data={"nonce": nonce},
         files={
-            "whole": ("whole.jpg", io.BytesIO(b"\xff\xd8\xffwhole"), "image/jpeg"),
-            "tag": ("tag.jpg", io.BytesIO(b"\xff\xd8\xfftag"), "image/jpeg"),
+            "whole": ("whole.jpg", io.BytesIO(_jpeg("white")), "image/jpeg"),
+            "tag": ("tag.jpg", io.BytesIO(_jpeg("gray")), "image/jpeg"),
         },
     )
     assert res.status_code == 200
@@ -136,3 +144,45 @@ def test_brief_totals(client):
     assert body["success"] is True
     assert "margin bachaya" in body["data"]["text_hinglish"]
     assert "saved_inr" in body["data"]["totals"]
+
+
+def test_unknown_nonce_rejected_410(client):
+    client.post("/api/demo/load", json={"case": "return_wardrobing"})
+    res = client.post(
+        "/api/returns/PO-0402/evidence",
+        data={"nonce": "never-issued-nonce"},
+        files={
+            "whole": ("whole.jpg", io.BytesIO(_jpeg()), "image/jpeg"),
+            "tag": ("tag.jpg", io.BytesIO(_jpeg()), "image/jpeg"),
+        },
+    )
+    assert res.status_code == 410
+    assert res.json()["error"]["code"] == "CHALLENGE_EXPIRED"
+
+
+def test_vision_prompt_uses_issued_challenge_and_images(client, fake_llm):
+    client.post("/api/demo/load", json={"case": "return_genuine"})
+    ch = client.post("/api/returns/PO-0404/challenge", json={"reason": "DEFECTIVE"}).json()["data"]
+    seen: dict = {}
+    original = fake_llm.call
+
+    async def spy(role, tier, prompt, **kwargs):
+        seen["prompt"] = prompt
+        seen["images"] = kwargs.get("images")
+        return await original(role, tier, prompt, **kwargs)
+
+    import app.services.llm as llm_mod
+
+    llm_mod._provider_call = spy
+    client.post(
+        "/api/returns/PO-0404/evidence",
+        data={"nonce": ch["nonce"]},
+        files={
+            "whole": ("whole.jpg", io.BytesIO(_jpeg("blue")), "image/jpeg"),
+            "tag": ("tag.jpg", io.BytesIO(_jpeg("white")), "image/jpeg"),
+        },
+    )
+    assert "KRT-0415-B12" in seen["prompt"]
+    assert gate2._GESTURE_DESC[ch["gesture"]] in seen["prompt"]
+    assert seen["images"] and len(seen["images"]) >= 2
+    assert all(mime == "image/jpeg" for _, mime in seen["images"])

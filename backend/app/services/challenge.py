@@ -13,7 +13,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.db import DB
+from app.db import DB, _in_memory_db
 from app.schemas import Challenge, OrderState
 
 _CHALLENGES_FILE = Path(__file__).resolve().parents[3] / "seed" / "challenges.json"
@@ -63,7 +63,7 @@ def generate_challenge(order_id: str) -> Challenge:
             .data
         ]
         if DB.get_client()
-        else [c for c in DB.list_events(order_id) if c.get("node") == "issue_challenge"]
+        else [c for c in _in_memory_db.challenges.values() if c.get("order_id") == order_id]
     )
 
     last_gesture = None
@@ -85,7 +85,18 @@ def generate_challenge(order_id: str) -> Challenge:
         "10 min mein upload karein."
     )
 
-    # Record in DB
+    # Record in DB (Supabase when configured, in-memory otherwise)
+    record = {
+        "nonce": nonce,
+        "order_id": order_id,
+        "gesture": chosen_gesture,
+        "target": chosen_target,
+        "expires_at": expires_at.isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
+        "used": False,
+    }
+    with _in_memory_db.lock:
+        _in_memory_db.challenges[nonce] = dict(record)
     client = DB.get_client()
     if client:
         with contextlib.suppress(Exception):
@@ -124,6 +135,11 @@ def validate_challenge(nonce: str, order_id: str) -> dict:
         except Exception:
             pass
 
+    if challenge is None:
+        with _in_memory_db.lock:
+            mem = _in_memory_db.challenges.get(nonce)
+            challenge = dict(mem) if mem else None
+
     # Check expiry
     now = datetime.now(UTC)
     if challenge:
@@ -137,18 +153,14 @@ def validate_challenge(nonce: str, order_id: str) -> dict:
             raise ValueError("CHALLENGE_EXPIRED")
         return challenge
 
-    # Fallback simulation for tests / mock nonces
-    return {
-        "nonce": nonce,
-        "order_id": order_id,
-        "gesture": "TWO_FINGERS",
-        "target": "BRAND_TAG",
-        "expires_at": (now + timedelta(minutes=10)).isoformat(),
-        "used": False,
-    }
+    # Unknown nonce: never accept a challenge we did not issue.
+    raise ValueError("CHALLENGE_EXPIRED")
 
 
 def mark_challenge_used(nonce: str) -> None:
+    with _in_memory_db.lock:
+        if nonce in _in_memory_db.challenges:
+            _in_memory_db.challenges[nonce]["used"] = True
     client = DB.get_client()
     if client:
         with contextlib.suppress(Exception):
