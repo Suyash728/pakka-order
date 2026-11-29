@@ -65,6 +65,9 @@ Vercel → **Add New → Project** → import this repo.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | no | Supabase → API → `anon` / publishable key. **Never the service_role key** |
 
 `NEXT_PUBLIC_*` values are baked in at build time: **redeploy** after changing them.
+Add them as type **Config**, not Secret: `NEXT_PUBLIC_*` values ship to the browser, so Vercel warns
+("Remove the public framework prefix…") if they are marked Secret. Saved secrets can't be switched;
+delete and re-add. `NEXT_PUBLIC_API_BASE_URL` is accepted as an alias of `NEXT_PUBLIC_API_URL`.
 
 ## 3. Close the loop
 
@@ -78,6 +81,7 @@ Vercel → **Add New → Project** → import this repo.
 | Symptom | Fix |
 |---|---|
 | Header says "Server unreachable", console shows a CORS error | `CORS_ORIGINS` on Render must exactly match the Vercel origin (scheme + host, no slash) |
+| Vercel warns "Remove the public framework prefix to keep this value private" | The variable is typed Secret; delete it and re-add as Config (these values are public by design) |
 | Console shows "Refused to connect … violates Content Security Policy" | `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_SUPABASE_URL` missing or wrong at build time; fix and redeploy Vercel |
 | Every reason says "Cache" / verdict has a `cached` badge | Model keys missing or quota hit on Render; check `/health` and the Render logs |
 | `429 RATE_LIMITED` while rehearsing | Raise `RATE_LIMIT` on Render, e.g. `120/minute` |

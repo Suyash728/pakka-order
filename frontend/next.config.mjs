@@ -15,9 +15,14 @@ const isDev = process.env.NODE_ENV !== "production";
 
 function apiOrigin() {
   try {
-    return new URL(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").origin;
+    // Same precedence as src/lib/api.ts, so the CSP always allows the origin the app calls.
+    const url =
+      process.env.NEXT_PUBLIC_API_BASE_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:8001";
+    return new URL(url).origin;
   } catch {
-    return "http://localhost:8787";
+    return "http://localhost:8001";
   }
 }
 
