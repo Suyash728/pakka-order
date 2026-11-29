@@ -15,8 +15,22 @@ def test_health(client):
     data = res.json()
     assert data["success"] is True
     assert data["data"]["status"] in ("ok", "degraded")
-    assert "local" in data["data"]["tiers_up"]
     assert "cache" in data["data"]["tiers_up"]
+
+
+def test_health_reports_local_only_when_vllm_answers(client, monkeypatch):
+    from app.routers import health as health_mod
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:9/v1")  # nothing listens on port 9
+    health_mod._local_probe.update(at=0.0, up=False)
+    data = client.get("/health").json()["data"]
+    assert data["tiers_up"] == ["cache"]
+    assert data["status"] == "degraded"
+
+    health_mod._local_probe.update(at=__import__("time").monotonic(), up=True)
+    assert "local" in client.get("/health").json()["data"]["tiers_up"]
 
 
 def test_demo_load_idempotent(client):
