@@ -23,15 +23,13 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
-from slowapi import Limiter  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
-from slowapi.util import get_remote_address  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
+from app.ratelimit import limiter  # noqa: E402
 from app.routers import brief, demo, health, orders, returns  # noqa: E402
 from app.schemas import ApiError, ApiErrorCode, Envelope  # noqa: E402
 
-limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(title="Pakka Order API", version="1.0.0")
 app.state.limiter = limiter
 

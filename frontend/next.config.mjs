@@ -6,7 +6,8 @@
  *   nonce via middleware; do that if the event's app handles untrusted HTML.
  * - 'unsafe-eval' and ws: are added in `next dev` only (React Refresh + HMR websocket).
  * - style-src 'unsafe-inline': Next/Tailwind inject style tags.
- * - connect-src: the API origin (NEXT_PUBLIC_API_URL) for fetch + EventSource (SSE trace stream).
+ * - connect-src: the API origin (NEXT_PUBLIC_API_URL) for fetch, plus the Supabase origin
+ *   (https + wss) for Realtime when NEXT_PUBLIC_SUPABASE_URL is set.
  * - frame-ancestors 'none' + X-Frame-Options DENY: no clickjacking via iframes.
  * @type {import('next').NextConfig}
  */
@@ -20,13 +21,22 @@ function apiOrigin() {
   }
 }
 
+function supabaseOrigins() {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+    return ` ${url.origin} wss://${url.host}`;
+  } catch {
+    return "";
+  }
+}
+
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  `connect-src 'self' ${apiOrigin()}${isDev ? " ws:" : ""}`,
+  `connect-src 'self' ${apiOrigin()}${supabaseOrigins()}${isDev ? " ws:" : ""}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

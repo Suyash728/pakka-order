@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
+from app.ratelimit import limiter, model_route_limit
 from app.schemas import (
     Challenge,
     Envelope,
@@ -37,7 +38,9 @@ def issue_challenge(order_id: str, payload: ReturnRequest):
 
 
 @router.post("/{order_id}/evidence", response_model=Envelope[ReturnDecision])
+@limiter.limit(model_route_limit)
 async def submit_evidence(
+    request: Request,
     order_id: str,
     nonce: str = Form(min_length=8, max_length=64),
     whole: UploadFile = File(...),  # noqa: B008

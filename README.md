@@ -127,8 +127,8 @@ vllm serve nvidia/Qwen2.5-VL-7B-Instruct-NVFP4 --port 8000
 
 ### Production Deployment
 
-- **Backend (Render):** Build from `backend/` (Python 3.12) and run `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
-- **Frontend (Vercel):** Import `frontend/` with the three `NEXT_PUBLIC_*` environment variables configured.
+Backend on Render ([`render.yaml`](./render.yaml) Blueprint), frontend on Vercel (root `frontend/`).
+Every setting and environment variable, plus troubleshooting: **[`docs/DEPLOY.md`](./docs/DEPLOY.md)**.
 
 ---
 
