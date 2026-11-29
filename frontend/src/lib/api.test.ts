@@ -27,8 +27,6 @@ describe("api client envelope handling", () => {
       }),
     } as unknown as Response);
 
-    await expect(api.getOrderEvents("PO-9999")).rejects.toThrow(
-      "Order PO-9999 not found",
-    );
+    await expect(api.getOrderEvents("PO-9999")).rejects.toThrow("Order PO-9999 not found");
   });
 });

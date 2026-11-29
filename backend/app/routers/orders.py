@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.db import DB
+from app.ratelimit import limiter, model_route_limit
 from app.schemas import (
     ApiError,
     ApiErrorCode,
@@ -43,6 +44,7 @@ def list_orders(
 
 
 @router.post("/{order_id}/score", response_model=Envelope[RiskResult])
+@limiter.limit(model_route_limit)
 async def score_order(order_id: str, request: Request):
     """Gate 1 — score a COD order with plain-English reasons (R2)."""
     try:

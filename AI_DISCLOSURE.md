@@ -16,7 +16,12 @@ Decisions (ship / block / approve / hold) are made by deterministic rules, not b
 |---|---|---|
 | Antigravity CLI | Suyash Satish Kerkar | Backend, agent pipelines, tests |
 | Antigravity IDE | Vaishnavi Rawat | Frontend components, tests |
+| Claude Code | Suyash Satish Kerkar | Demo UI for both gates, vision-audit fix, tests, docs (29 Nov) |
+| ComfyUI + Krea 2 Turbo (local GPU) | Suyash Satish Kerkar | Synthetic return-evidence and catalog photos in `seed/photos/` |
 | Claude | Team | Planning, contract files, pitch deck draft |
 | Gamma | Team | Round 1 deck layout |
 
-All code was written during the buildathon (28–29 Nov 2026). Synthetic data and our own photos only.
+All code was written during the buildathon (28–29 Nov 2026). All orders, buyers and pincode bands are
+synthetic. The return-evidence and catalog photos are AI-generated (ComfyUI, Krea 2 Turbo) and carry EXIF
+`Make: "Pakka demo"`, `Model: "synthetic sample"`; the replay-case photos carry an old capture date and a
+`WhatsApp` software tag on purpose, to exercise the freshness check.

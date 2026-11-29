@@ -9,7 +9,9 @@ const CI = !!process.env.CI;
 
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: true,
+  // One shared backend holds demo state, so specs must not reset it under each other.
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
   reporter: CI ? [["list"], ["html", { open: "never" }]] : "list",

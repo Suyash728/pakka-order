@@ -12,6 +12,8 @@ so tests can patch it with `fake_llm`.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import json
 import os
 import time
@@ -76,7 +78,15 @@ async def _provider_call(role: str, tier: str, prompt: str, **kwargs) -> dict[st
     else:
         raise ValueError(f"Unknown tier: {tier}")
 
-    messages = [{"role": "user", "content": prompt}]
+    images: list[tuple[bytes, str]] = kwargs.get("images") or []
+    if images:
+        content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+        for data, mime in images:
+            b64 = base64.b64encode(data).decode("ascii")
+            content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
+        messages = [{"role": "user", "content": content}]
+    else:
+        messages = [{"role": "user", "content": prompt}]
     resp = await client.chat.completions.create(
         model=model,
         messages=messages,
@@ -96,6 +106,11 @@ async def call_llm[T: BaseModel](
 ) -> tuple[T, Tier, int]:
     """Execute LLM call with 3-tier fallback and TTL cache."""
     normalized_input = " ".join(prompt.split())
+    images = kwargs.get("images") or []
+    if images:
+        # Images are part of the input: the same prompt with different photos must never hit cache.
+        digest = hashlib.sha256(b"".join(data for data, _ in images)).hexdigest()
+        normalized_input = f"{normalized_input} IMAGES={digest}"
     cached_key = cache.cache_key(role, "any", normalized_input)
     cached_data = cache.cache_get(cached_key)
     if cached_data is not None:

@@ -1,7 +1,11 @@
+# Render Blueprint for the Pakka Order API (FastAPI). Secrets use sync:false: set them in the dashboard.
+# Full setup: docs/DEPLOY.md
 services:
   - type: web
-    name: hackathon-api
+    name: pakka-order-api
     runtime: python
+    region: singapore              # closest Render region to the Supabase Mumbai project
+    plan: free
     rootDir: backend
     buildCommand: pip install uv && uv sync --frozen --no-dev
     startCommand: uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -10,6 +14,7 @@ services:
       - {key: PYTHON_VERSION, value: "3.12.13"}
       - {key: GROQ_API_KEY, sync: false}
       - {key: GEMINI_API_KEY, sync: false}
-      - {key: CORS_ORIGINS, sync: false}
-      - {key: SUPABASE_URL, sync: false}              # optional: persist runs (docs/SUPABASE.md)
-      - {key: SUPABASE_PUBLISHABLE_KEY, sync: false}  # publishable key only; never the secret key
+      - {key: CORS_ORIGINS, sync: false}               # https://<your-app>.vercel.app (comma-separated)
+      - {key: SUPABASE_URL, sync: false}               # https://<project-ref>.supabase.co
+      - {key: SUPABASE_SERVICE_ROLE_KEY, sync: false}  # server only; never put this in Vercel
+      - {key: RATE_LIMIT, value: "30/minute"}          # /score and /evidence, per IP

@@ -119,3 +119,13 @@ def test_illegal_transition_409(client):
     res = client.post("/api/orders/PO-0402/pay")
     assert res.status_code == 409
     assert res.json()["error"]["code"] == "INVALID_STATE"
+
+
+def test_score_rate_limited_with_envelope(client, fake_llm, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT", "2/minute")
+    client.post("/api/demo/load", json={"case": "day"})
+    codes = [client.post(f"/api/orders/PO-10{n:02d}/score").status_code for n in range(3)]
+    assert codes[-1] == 429
+    body = client.post("/api/orders/PO-1003/score").json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "RATE_LIMITED"

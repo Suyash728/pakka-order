@@ -1,5 +1,3 @@
- <!-- Make sure you remove or adjust any `[VERIFY: ...]` items below that aren't merged yet (such as Gate 2 / freshness / voice / MCP features), and fill in your live URLs and real test/Lighthouse metrics before committing. -->
-
 # Pakka Order
 
 [![CI](https://github.com/Suyash728/pakka-order/actions/workflows/ci.yml/badge.svg)](https://github.com/Suyash728/pakka-order/actions/workflows/ci.yml)
@@ -28,26 +26,29 @@ Indian D2C sellers lose margin at two points in the order lifecycle:
 
 ### 1. Three-Pane Operator Workspace & Live Agent Trace
 
-- **Sample Day Loader:** Loads synthetic order and return cases from `seed/` (`30` orders and `4` named demo cases) into a three-pane Next.js + shadcn/ui layout.
-- **Live Trace Stream:** Streams agent execution steps (node, tool, model tier, latency in ms) over Server-Sent Events (SSE) alongside a live **₹ savings counter**.
+- **Demo script bar:** One click loads synthetic cases from `seed/` (30 orders, 4 named demo cases) into three panes: **Buyer chat** (what the buyer sees on WhatsApp), **Agent trace**, and **Seller co-founder** (`R1`).
+- **Live agent trace:** A pipeline strip lights up each node of the active gate, and a timeline lists every step with status (ok / retry / fallback / cached), model tier, model, and latency. Rule-only steps are labelled "rules", never a model. Updates via Supabase Realtime with polling fallback (`R10`).
+- **₹ counter + KPIs:** Margin protected (estimated) counts up with a `+₹` pop on every save, next to COD saved, returns blocked and on-hold counts (`R8`).
 
 ### 2. Gate 1 — COD Risk Scoring & Hinglish UPI Nudge
 
-- **Risk Explanation:** Evaluates COD orders and surfaces clear risk reasons (`R2`).
-- **Hinglish Conversion Nudge:** Generates a contextual Hinglish buyer message to encourage prepaid UPI conversion, tracking `+₹200` saved per converted COD order (`R3`).
+- **Risk score:** Deterministic signals (`services/rules.py`: pincode RTO band, vague address, value anomaly, late night, first-time COD, phone pattern) give a 0–100 score and LOW / MEDIUM / HIGH band, shown as a meter with each signal's weight (`R2`).
+- **Plain-English reasons:** The `explain` model turns the signals into 2–4 reasons; order text is passed as data, never as instructions (`R2`).
+- **Hinglish prepaid nudge:** MEDIUM/HIGH orders get a Hinglish chat message with a ₹25-off mock UPI button; paying converts the order to prepaid and adds `+₹200` once (`R3`, `R8`).
 
-### 3. Gate 2 — Live Challenge & Return Vision Audit `[VERIFY IF ALL SUB-FEATURES ARE MERGED]`
+### 3. Gate 2 — Proof-of-Item before a reverse pickup
 
-- **Live Challenge:** Issues a live gesture/pose challenge to prevent static photo reuse (`R4`).
-- **Private Evidence Storage & Vision Audit:** Uploads return photos to Supabase private storage (`return-evidence`) and audits invoice-to-tag match (`MISSING`, `UNREADABLE`, or `MATCH`) (`R5`).
-- **Verdict Band & Seller Override:** Routes returns into `BLOCK` (`+₹120` saved), `HOLD`, or `APPROVE`, with seller override support (`R7`, `R9`).
+- **Live challenge:** A return request issues a random gesture × target (e.g. "MRP tag with a thumbs up"), a single-use nonce and a 10-minute countdown. A nonce the server did not issue is rejected with `410` (`R4`).
+- **Validated upload:** Exactly 2 photos, ≤ 5 MB, JPG/PNG/WebP, checked in the browser and on the server, then re-encoded with Pillow before the audit. Photos are audited in memory and not persisted (`R5`).
+- **Vision audit:** The vision model receives the whole-item photo, the tag close-up and the catalog reference image, plus the dispatched invoice tag ID and the *issued* gesture/target. It returns `tag_match`, the tag text it read, `gesture_ok`, wear signs and confidence (`R7`).
+- **Rules decide:** `BLOCK` if the tag is missing/mismatched or the gesture is absent; `HOLD` if unreadable, low confidence, or wear signs on a matching tag; otherwise `APPROVE`. Each check is shown as a Pass/Fail row with the rule that decided. `BLOCK` adds `+₹120` (`R7`, `R8`).
+- **Seller in control:** One-tap override (Ship / Cancel, Approve / Block return) always wins and writes a trace row; a Hinglish daily brief summarises the day (`R9`).
 
-### 4. Additional Capabilities `[VERIFY WHICH ARE INCLUDED]`
+### 4. Innovation layer
 
-- **Freshness Flags:** Flags suspicious or stale return media (`R6`).
-- **MCP Integration & Voice Brief:** Exposes backend tools via MCP and generates a seller voice brief (`R12`).
-
-_(Remove any items in #3 or #4 that are not implemented in your final build.)_
+- **Photo freshness (soft signal):** EXIF checks flag `NO_EXIF`, `OLDER_THAN_CHALLENGE`, `SOFTWARE_EDITED`, `LOW_RESOLUTION`; flags add reasons but never decide alone (`R6`).
+- **MCP skill:** `backend/app/mcp_server.py` exposes `score_cod_order` and `verify_return` so a seller co-founder agent can call Pakka Order as a tool (`R12`).
+- **Voice brief:** not built (out of time); the brief is text only.
 
 ---
 
@@ -126,8 +127,8 @@ vllm serve nvidia/Qwen2.5-VL-7B-Instruct-NVFP4 --port 8000
 
 ### Production Deployment
 
-- **Backend (Render):** Build from `backend/` (Python 3.12) and run `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
-- **Frontend (Vercel):** Import `frontend/` with the three `NEXT_PUBLIC_*` environment variables configured.
+Backend on Render ([`render.yaml`](./render.yaml) Blueprint), frontend on Vercel (root `frontend/`).
+Every setting and environment variable, plus troubleshooting: **[`docs/DEPLOY.md`](./docs/DEPLOY.md)**.
 
 ---
 
@@ -165,11 +166,11 @@ bash scripts/lighthouse.sh
 
 | Check                                                                  | Result                        |
 | ---------------------------------------------------------------------- | ----------------------------- |
-| Backend (`ruff`, `pytest`, `bandit`)                                   | `[PASTE_PASS_AND_COVERAGE_%]` |
-| Frontend (`eslint`, `prettier`, `tsc`, `vitest`, `npm audit`, `build`) | `[PASTE_PASS_STATUS]`         |
-| E2E + Accessibility (`Playwright` + `axe-core`)                        | `[PASTE_PASS_COUNT]`          |
-| Secret Scan (`gitleaks`)                                               | `[PASTE_0_LEAKS]`             |
-| Lighthouse (Perf / A11y / Best Practices / SEO)                        | `[PASTE_SCORES]`              |
+| Backend (`ruff`, `pytest`, `bandit`)                                   | ruff clean · 24 passed · 71% coverage · bandit 0 medium/high |
+| Frontend (`eslint`, `prettier`, `tsc`, `vitest`, `build`)              | all clean · 17 Vitest tests passed · production build OK |
+| E2E + Accessibility (`Playwright` + `axe-core`)                        | 4 passed (demo load, COD pay +₹200, wardrobing BLOCK +₹120, keyboard override); 0 serious/critical axe issues |
+| Secret Scan (`gitleaks`)                                               | runs in CI on every push      |
+| Lighthouse (Perf / A11y / Best Practices / SEO)                        | not measured                  |
 
 ---
 
@@ -178,8 +179,3 @@ bash scripts/lighthouse.sh
 - Full list of runtime AI models and development tools: [`AI_DISCLOSURE.md`](./AI_DISCLOSURE.md)
 - Started from [`Suyash728/hackathon-starter`](https://github.com/Suyash728/hackathon-starter) (MIT License)
 - Licensed under the [MIT License](./LICENSE)
-  EOF
-
-```
-
-```
