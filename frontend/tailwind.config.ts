@@ -8,7 +8,16 @@ const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["var(--font-body)", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "system-ui", "sans-serif"],
+      },
       colors: {
+        madder: { DEFAULT: c("madder"), soft: c("madder-soft") },
+        turmeric: { DEFAULT: c("turmeric"), soft: c("turmeric-soft") },
+        leaf: { DEFAULT: c("leaf"), soft: c("leaf-soft") },
+        indigo: { soft: c("indigo-soft") },
+        chat: c("chat"),
         border: c("border"),
         input: c("input"),
         ring: c("ring"),

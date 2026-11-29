@@ -9,13 +9,9 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
 export const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
+  supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-export function subscribeToEvents(
-  onEvent: (event: unknown) => void,
-): RealtimeChannel | null {
+export function subscribeToEvents(onEvent: (event: unknown) => void): RealtimeChannel | null {
   if (!supabase) return null;
 
   return supabase
@@ -30,19 +26,13 @@ export function subscribeToEvents(
     .subscribe();
 }
 
-export function subscribeToLedger(
-  onUpdate: () => void,
-): RealtimeChannel | null {
+export function subscribeToLedger(onUpdate: () => void): RealtimeChannel | null {
   if (!supabase) return null;
 
   return supabase
     .channel("public:ledger")
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "ledger" },
-      () => {
-        onUpdate();
-      },
-    )
+    .on("postgres_changes", { event: "*", schema: "public", table: "ledger" }, () => {
+      onUpdate();
+    })
     .subscribe();
 }

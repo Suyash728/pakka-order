@@ -4,6 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 async function expectNoSeriousA11yViolations(page: Page) {
+  // Scan the settled UI: reduced motion turns off entrance animations that fade text in.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForTimeout(300);
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
@@ -24,7 +27,10 @@ test("demo path: load sample day -> 3 regions visible -> axe clean", async ({ pa
   await expect(loadDayBtn).toBeVisible();
   await loadDayBtn.click();
   await expect(
-    page.getByRole("region", { name: "Buyer chat" }).getByText("PO-0101")
+    page
+      .getByRole("region", { name: "Buyer chat" })
+      .getByRole("navigation", { name: "Orders" })
+      .getByText("PO-0101"),
   ).toBeVisible();
 
   // 3. Verify accessibility with axe
