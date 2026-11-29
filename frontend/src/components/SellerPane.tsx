@@ -59,7 +59,7 @@ export function SellerPane({
   return (
     <section
       aria-label="Seller co-founder"
-      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card"
+      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-[0_1px_3px_hsl(var(--foreground)/0.06),0_8px_24px_-16px_hsl(var(--primary)/0.25)]"
     >
       <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
         <div>

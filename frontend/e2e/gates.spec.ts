@@ -17,6 +17,14 @@ async function expectNoSeriousA11yViolations(page: Page) {
   expect(blocking, blocking.join("\n")).toEqual([]);
 }
 
+/** Open the app and wait until it has hydrated and loaded the first day of orders. */
+async function gotoReady(page: Page) {
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Orders" }).getByText("PO-0101")).toBeVisible({
+    timeout: 20_000,
+  });
+}
+
 async function ledgerTotal(page: Page) {
   const text = await page.getByRole("status").filter({ hasText: "protected" }).innerText();
   return Number(text.replace(/[^0-9]/g, ""));
@@ -27,7 +35,7 @@ test.describe.configure({ mode: "serial", timeout: 90_000 });
 test("Gate 1: cod_high_risk -> check -> pay -> counter +200 (R2, R3, R8, R10)", async ({
   page,
 }) => {
-  await page.goto("/");
+  await gotoReady(page);
   await page.getByRole("button", { name: /COD high risk/ }).click();
   const seller = page.getByRole("region", { name: "Seller co-founder" });
   await seller.getByRole("button", { name: "Run COD check" }).click();
@@ -46,7 +54,9 @@ test("Gate 1: cod_high_risk -> check -> pay -> counter +200 (R2, R3, R8, R10)", 
 
   const before = await ledgerTotal(page);
   await pay.click();
-  await expect(page.getByText("Converted to prepaid. Ships today.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Converted to prepaid. Ships today.")).toBeVisible({
+    timeout: 20_000,
+  });
   await expect.poll(() => ledgerTotal(page), { timeout: 10_000 }).toBe(before + 200);
   await expect(seller.getByText("Pakka · Paid")).toBeVisible();
   await expectNoSeriousA11yViolations(page);
@@ -55,7 +65,7 @@ test("Gate 1: cod_high_risk -> check -> pay -> counter +200 (R2, R3, R8, R10)", 
 test("Gate 2: return_wardrobing -> challenge -> upload -> BLOCK +120 (R4, R5, R7, R8)", async ({
   page,
 }) => {
-  await page.goto("/");
+  await gotoReady(page);
   await page.getByRole("button", { name: /Wardrobing return/ }).click();
   const buyer = page.getByRole("region", { name: "Buyer chat" });
   await expect(buyer.getByLabel("Reason")).toBeVisible();
@@ -78,7 +88,7 @@ test("Gate 2: return_wardrobing -> challenge -> upload -> BLOCK +120 (R4, R5, R7
 });
 
 test("Seller override is keyboard reachable and writes a trace row (R9)", async ({ page }) => {
-  await page.goto("/");
+  await gotoReady(page);
   await page.getByRole("button", { name: /COD high risk/ }).click();
   const seller = page.getByRole("region", { name: "Seller co-founder" });
   await seller.getByRole("button", { name: "Run COD check" }).click();

@@ -279,7 +279,7 @@ export function BuyerPane({
   return (
     <section
       aria-label="Buyer chat"
-      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card"
+      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-[0_1px_3px_hsl(var(--foreground)/0.06),0_8px_24px_-16px_hsl(var(--primary)/0.25)]"
     >
       <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
         <div>
@@ -330,6 +330,26 @@ export function BuyerPane({
           </ul>
         )}
       </nav>
+
+      {selected && (
+        <div className="flex shrink-0 items-center gap-3 border-b bg-card px-4 py-2">
+          <span
+            aria-hidden
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-primary font-display text-sm font-bold text-primary-foreground"
+          >
+            RE
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold leading-tight">Rangrez Ethnic</p>
+            <p className="text-[11px] text-leaf">
+              Business account · chatting with {selected.buyer_masked.split(",")[0]}
+            </p>
+          </div>
+          <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground tabular">
+            {selected.id}
+          </span>
+        </div>
+      )}
 
       <div
         ref={chatRef}

@@ -70,11 +70,15 @@ export function LedgerCounter({ totalInr, codInr = 0, returnsInr = 0 }: LedgerCo
   }, [totalInr]);
 
   return (
-    <div className="relative flex items-center gap-4 rounded-xl border border-leaf/25 bg-card px-4 py-2.5 shadow-[0_1px_0_hsl(var(--leaf)/0.15)]">
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-muted-foreground">Margin protected today</p>
+    <div className="relative flex min-w-[230px] items-center gap-4 overflow-visible rounded-xl bg-primary px-4 py-2.5 text-primary-foreground shadow-[0_8px_24px_-12px_hsl(var(--primary)/0.7)]">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-xl bg-[radial-gradient(circle_at_85%_20%,hsl(0_0%_100%/0.14),transparent_55%)]"
+      />
+      <div className="relative min-w-0">
+        <p className="text-xs font-medium text-primary-foreground/80">Margin protected today</p>
         <p
-          className="font-display text-3xl font-extrabold leading-tight text-leaf tabular md:text-4xl"
+          className="font-display text-3xl font-extrabold leading-tight tabular md:text-[34px]"
           aria-hidden="true"
         >
           {formatINR(shown)}
@@ -82,7 +86,7 @@ export function LedgerCounter({ totalInr, codInr = 0, returnsInr = 0 }: LedgerCo
         <p role="status" aria-live="polite" className="sr-only">
           {formatINR(totalInr)} protected (estimated)
         </p>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-[11px] text-primary-foreground/80">
           COD {formatINR(codInr)} + returns {formatINR(returnsInr)}, estimated
         </p>
       </div>
@@ -90,7 +94,7 @@ export function LedgerCounter({ totalInr, codInr = 0, returnsInr = 0 }: LedgerCo
         <span
           key={delta.key}
           aria-hidden="true"
-          className="saved-pop absolute -top-3 right-3 rounded-full bg-leaf px-2.5 py-0.5 font-display text-sm font-bold text-white shadow"
+          className="saved-pop absolute -top-3 right-3 rounded-full border-2 border-card bg-leaf px-2.5 py-0.5 font-display text-sm font-bold text-white shadow-lg"
         >
           +{formatINR(delta.amount)}
         </span>

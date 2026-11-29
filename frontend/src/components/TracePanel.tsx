@@ -12,11 +12,14 @@ import {
 import type { TraceEvent } from "@/lib/api";
 import { NODE_LABEL, TIER_LABEL } from "@/lib/labels";
 import { cn } from "@/lib/utils";
+import { PipelineStrip, type Gate } from "@/components/PipelineStrip";
 
 interface TracePanelProps {
   events: TraceEvent[];
   orderId?: string | null;
   busy?: string | null;
+  gate?: Gate | null;
+  extraDone?: string[];
 }
 
 const STATUS: Record<TraceEvent["status"], { label: string; cls: string; Icon: LucideIcon }> = {
@@ -58,7 +61,7 @@ function formatTime(iso: string) {
   return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-export function TracePanel({ events, orderId, busy }: TracePanelProps) {
+export function TracePanel({ events, orderId, busy, gate, extraDone }: TracePanelProps) {
   const latestEvent = events.length > 0 ? events[events.length - 1] : null;
   const listRef = useRef<HTMLOListElement>(null);
 
@@ -70,7 +73,7 @@ export function TracePanel({ events, orderId, busy }: TracePanelProps) {
   return (
     <section
       aria-label="Agent trace"
-      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card"
+      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-[0_1px_3px_hsl(var(--foreground)/0.06),0_8px_24px_-16px_hsl(var(--primary)/0.25)]"
     >
       <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
         <div>
@@ -83,6 +86,8 @@ export function TracePanel({ events, orderId, busy }: TracePanelProps) {
           {events.length} {events.length === 1 ? "step" : "steps"}
         </span>
       </header>
+
+      {gate && <PipelineStrip gate={gate} events={events} busy={!!busy} extraDone={extraDone} />}
 
       <div aria-live="polite" className="sr-only">
         {latestEvent

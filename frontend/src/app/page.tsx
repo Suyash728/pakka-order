@@ -12,9 +12,9 @@ import {
   type TraceEvent,
 } from "@/lib/api";
 import type { OrderFlow } from "@/lib/flow";
-import { TIER_LABEL } from "@/lib/labels";
 import { SampleCaseBar } from "@/components/SampleCaseBar";
-import { LedgerCounter } from "@/components/LedgerCounter";
+import { AppHeader } from "@/components/AppHeader";
+import type { Gate } from "@/components/PipelineStrip";
 import { BuyerPane } from "@/components/BuyerPane";
 import { TracePanel } from "@/components/TracePanel";
 import { SellerPane } from "@/components/SellerPane";
@@ -209,7 +209,10 @@ export default function Home() {
 
   // Initial load + live feeds
   useEffect(() => {
-    const first = setTimeout(() => void loadCase("day"), 0);
+    const first = setTimeout(() => {
+      // Skip if the user already picked a case before this deferred first load ran.
+      if (loadTokenRef.current === 0) void loadCase("day");
+    }, 0);
     api
       .health()
       .then((h) => setTiers(h.tiers_up))
@@ -241,40 +244,25 @@ export default function Home() {
   };
 
   const flow = selectedId ? (flows[selectedId] ?? EMPTY_FLOW) : EMPTY_FLOW;
+  const RETURN_STATES = [
+    "DELIVERED",
+    "RETURN_REQUESTED",
+    "CHALLENGE_ISSUED",
+    "RETURN_APPROVED",
+    "RETURN_BLOCKED",
+    "RETURN_HOLD",
+  ];
+  const gate: Gate | null = !selectedOrder
+    ? null
+    : RETURN_STATES.includes(selectedOrder.state)
+      ? "RETURN"
+      : selectedOrder.payment === "COD"
+        ? "COD"
+        : null;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-[1600px] flex-col gap-4 p-4 lg:h-screen lg:p-5">
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-extrabold tracking-tight text-primary md:text-3xl">
-            Pakka Order
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Checks every risky order twice: before a COD order ships, and before a return pickup is
-            booked.
-          </p>
-          {tiers && (
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>Models up:</span>
-              {tiers.length === 0 ? (
-                <span className="font-semibold text-madder">server unreachable</span>
-              ) : (
-                tiers.map((t) => (
-                  <span key={t} className="inline-flex items-center gap-1">
-                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-leaf" />
-                    {TIER_LABEL[t] ?? t}
-                  </span>
-                ))
-              )}
-            </p>
-          )}
-        </div>
-        <LedgerCounter
-          totalInr={ledger.total_inr}
-          codInr={ledger.by_gate.cod}
-          returnsInr={ledger.by_gate.returns}
-        />
-      </header>
+    <main className="mx-auto flex min-h-screen max-w-[1640px] flex-col gap-4 p-4 lg:h-screen lg:p-5">
+      <AppHeader ledger={ledger} brief={brief} tiers={tiers} />
 
       <SampleCaseBar activeCase={activeCase} onSelectCase={loadCase} loading={loading} />
 
@@ -292,7 +280,13 @@ export default function Home() {
           onSubmitEvidence={handleSubmitEvidence}
         />
 
-        <TracePanel events={events} orderId={selectedId} busy={busy ? BUSY_TEXT[busy] : null} />
+        <TracePanel
+          events={events}
+          orderId={selectedId}
+          busy={busy ? BUSY_TEXT[busy] : null}
+          gate={gate}
+          extraDone={flow.challenge ? ["issue_challenge"] : []}
+        />
 
         <SellerPane
           selectedOrder={selectedOrder}
