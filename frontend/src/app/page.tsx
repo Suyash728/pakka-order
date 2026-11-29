@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
+  ApiRequestError,
   type Brief,
   type Ledger,
   type Order,
@@ -15,6 +16,7 @@ import type { OrderFlow } from "@/lib/flow";
 import { SampleCaseBar } from "@/components/SampleCaseBar";
 import { AppHeader } from "@/components/AppHeader";
 import type { Gate } from "@/components/PipelineStrip";
+import type { ServerState } from "@/components/AppHeader";
 import { BuyerPane } from "@/components/BuyerPane";
 import { TracePanel } from "@/components/TracePanel";
 import { SellerPane } from "@/components/SellerPane";
@@ -33,6 +35,11 @@ const BUSY_TEXT: Record<Exclude<Busy, null>, string> = {
 
 const EMPTY_FLOW: OrderFlow = {};
 
+/** Free hosting sleeps when idle; keep retrying for about a minute before calling it down. */
+const WAKE_ATTEMPTS = 12;
+const WAKE_RETRY_MS = 5000;
+const HEALTH_RECHECK_MS = 30000;
+
 const HERO_ORDERS = ["PO-0101", "PO-0402", "PO-0403", "PO-0404"];
 
 function sortOrders(items: Order[]) {
@@ -41,6 +48,20 @@ function sortOrders(items: Order[]) {
     return i === -1 ? HERO_ORDERS.length : i;
   };
   return [...items].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
+}
+
+/** Retry only "server not there yet" failures (network error or 5xx), never 4xx. */
+async function withWakeRetry<T>(fn: () => Promise<T>, retries: number, stillWanted: () => boolean) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const status = err instanceof ApiRequestError ? err.status : -1;
+      const wakeable = status === 0 || status >= 500;
+      if (!wakeable || attempt >= retries || !stillWanted()) throw err;
+      await new Promise((r) => setTimeout(r, WAKE_RETRY_MS));
+    }
+  }
 }
 
 function errorMessage(err: unknown) {
@@ -59,6 +80,7 @@ export default function Home() {
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<{ pane: "buyer" | "seller"; message: string } | null>(null);
   const [tiers, setTiers] = useState<Tier[] | null>(null);
+  const [serverState, setServerState] = useState<ServerState>("checking");
 
   const selectedRef = useRef<string | null>(null);
   const loadTokenRef = useRef(0);
@@ -106,13 +128,17 @@ export default function Home() {
   );
 
   const loadCase = useCallback(
-    async (caseId: string) => {
+    async (caseId: string, wakeRetries = 0) => {
       const token = ++loadTokenRef.current;
       setActiveCase(caseId);
       setLoading(true);
       setError(null);
       try {
-        const result = await api.loadDemo(caseId);
+        const result = await withWakeRetry(
+          () => api.loadDemo(caseId),
+          wakeRetries,
+          () => token === loadTokenRef.current,
+        );
         const page = await api.listOrders(30);
         // A newer case was picked while this one loaded: drop the stale result.
         if (token !== loadTokenRef.current) return;
@@ -211,13 +237,8 @@ export default function Home() {
   useEffect(() => {
     const first = setTimeout(() => {
       // Skip if the user already picked a case before this deferred first load ran.
-      if (loadTokenRef.current === 0) void loadCase("day");
+      if (loadTokenRef.current === 0) void loadCase("day", WAKE_ATTEMPTS);
     }, 0);
-    api
-      .health()
-      .then((h) => setTiers(h.tiers_up))
-      .catch(() => setTiers([]));
-
     const eventsChannel = subscribeToEvents((raw: unknown) => {
       const ev = raw as TraceEvent;
       if (ev?.order_id && ev.order_id === selectedRef.current) {
@@ -234,6 +255,34 @@ export default function Home() {
       ledgerChannel?.unsubscribe();
     };
   }, [loadCase, fetchLedger]);
+
+  // Server health: retry while a sleeping free instance wakes up, then re-check periodically.
+  useEffect(() => {
+    let cancelled = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      try {
+        const h = await api.health();
+        if (cancelled) return;
+        attempt = 0;
+        setTiers(h.tiers_up);
+        setServerState("up");
+        timer = setTimeout(check, HEALTH_RECHECK_MS);
+      } catch {
+        if (cancelled) return;
+        attempt += 1;
+        const givingUp = attempt >= WAKE_ATTEMPTS;
+        setServerState(givingUp ? "down" : "waking");
+        timer = setTimeout(check, givingUp ? HEALTH_RECHECK_MS : WAKE_RETRY_MS);
+      }
+    };
+    timer = setTimeout(check, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
 
   const selectOrder = (o: Order) => {
     setSelectedId(o.id);
@@ -262,7 +311,7 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-[1640px] flex-col gap-4 p-4 lg:h-screen lg:p-5">
-      <AppHeader ledger={ledger} brief={brief} tiers={tiers} />
+      <AppHeader ledger={ledger} brief={brief} tiers={tiers} serverState={serverState} />
 
       <SampleCaseBar activeCase={activeCase} onSelectCase={loadCase} loading={loading} />
 

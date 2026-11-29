@@ -3,10 +3,55 @@ import type { Brief, Ledger, Tier } from "@/lib/api";
 import { TIER_LABEL } from "@/lib/labels";
 import { LedgerCounter } from "@/components/LedgerCounter";
 
+export type ServerState = "checking" | "waking" | "up" | "down";
+
 interface AppHeaderProps {
   ledger: Ledger;
   brief: Brief | null;
   tiers: Tier[] | null;
+  serverState: ServerState;
+}
+
+const PILL_TONE = {
+  good: { box: "border-leaf/30 bg-leaf-soft text-leaf", dot: "bg-leaf" },
+  warn: { box: "border-turmeric/30 bg-turmeric-soft text-turmeric", dot: "bg-turmeric" },
+  bad: { box: "border-madder/30 bg-madder-soft text-madder", dot: "bg-madder" },
+} as const;
+
+function ServerPill({ state, tiers }: { state: ServerState; tiers: Tier[] | null }) {
+  if (state === "checking") return null;
+  const live = (tiers ?? []).filter((t) => t !== "cache");
+  let tone: keyof typeof PILL_TONE = "good";
+  let text = "";
+  if (state === "waking") {
+    tone = "warn";
+    text = "Waking server…";
+  } else if (state === "down") {
+    tone = "bad";
+    text = "Server unreachable";
+  } else if (live.length === 0) {
+    tone = "warn";
+    text = "Cached mode · models offline";
+  } else {
+    text = `Agent live · ${(tiers ?? []).map((x) => TIER_LABEL[x] ?? x).join(" → ")}`;
+  }
+  const t = PILL_TONE[tone];
+  return (
+    <span
+      role="status"
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${t.box}`}
+    >
+      <span className="relative flex h-2 w-2" aria-hidden>
+        {tone !== "bad" && (
+          <span
+            className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:animate-none ${t.dot}`}
+          />
+        )}
+        <span className={`relative inline-flex h-2 w-2 rounded-full ${t.dot}`} />
+      </span>
+      {text}
+    </span>
+  );
 }
 
 function Stat({
@@ -33,7 +78,7 @@ function Stat({
   );
 }
 
-export function AppHeader({ ledger, brief, tiers }: AppHeaderProps) {
+export function AppHeader({ ledger, brief, tiers, serverState }: AppHeaderProps) {
   const t = brief?.totals;
   return (
     <header className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -49,27 +94,7 @@ export function AppHeader({ ledger, brief, tiers }: AppHeaderProps) {
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-primary md:text-[28px]">
               Pakka Order
             </h1>
-            {tiers && (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                  tiers.length
-                    ? "border-leaf/30 bg-leaf-soft text-leaf"
-                    : "border-madder/30 bg-madder-soft text-madder"
-                }`}
-              >
-                <span className="relative flex h-2 w-2" aria-hidden>
-                  {tiers.length > 0 && (
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-leaf opacity-60 motion-reduce:animate-none" />
-                  )}
-                  <span
-                    className={`relative inline-flex h-2 w-2 rounded-full ${tiers.length ? "bg-leaf" : "bg-madder"}`}
-                  />
-                </span>
-                {tiers.length
-                  ? `Agent live · ${tiers.map((x) => TIER_LABEL[x] ?? x).join(" → ")}`
-                  : "Server unreachable"}
-              </span>
-            )}
+            <ServerPill state={serverState} tiers={tiers} />
           </div>
           <p className="text-sm text-muted-foreground">
             Checks every risky order twice: before a COD order ships, and before a return pickup is
